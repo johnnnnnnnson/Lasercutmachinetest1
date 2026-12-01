@@ -9160,13 +9160,13 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
     tip.style.left = Math.max(10, Math.min(innerWidth - tw - 10, tx)) + 'px'; tip.style.top = Math.max(10, Math.min(innerHeight - th - 10, ty)) + 'px';
   }
   function end(silent){ box.hidden = true; var f = onEnd; onEnd = null; if(f && !silent) f(); }
-  function spot(items, cb){ if(!items || !items.length) return; list = items; k = 0; onEnd = cb || null; box.hidden = false; show(); }
+  function spot(items, cb){ if(!items || !items.length) return; var seenK = {}; items = items.filter(function(it){ var k = (it.sel || '') + '|' + (it.t || ''); if(seenK[k]) return false; seenK[k] = 1; return true; }); list = items; k = 0; onEnd = cb || null; box.hidden = false; show(); }
   function mark(k){ try{ localStorage.setItem(k, '1'); }catch(e){} }
   function seen(k){ try{ return !!localStorage.getItem(k); }catch(e){ return false; } }
   function ready(sel, cb, n){ var e = document.querySelector(sel); if(vis(e) || (n || 0) > 12){ cb(); return; } setTimeout(function(){ ready(sel, cb, (n || 0) + 1); }, 300); }
   function startTotal(then){ ready('#slide-' + (curUnit() || 'unit-1') + ' > .slide-stage', function(){ spot(TOTAL(), function(){ mark('kerf_tour_done'); if(then) then(); }); }); }
   var IB = document.getElementById('kintro');
-  function intro(u, go){
+  function intro(u, go, skip){
     var d = window.KERF_INTRO && window.KERF_INTRO[u]; if(!d || !IB){ go(); return; }
     var n = u.slice(-1), nm = { '1':'單元一・雷切前，你要做什麼', '2':'單元二・雷切機吃什麼', '3':'單元三・雷切機實驗室', '4':'單元四・試著產出作品' }[n];
     document.getElementById('kintroN').textContent = 'UNIT 0' + n;
@@ -9176,7 +9176,7 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
     document.getElementById('kintroE').textContent = en() ? 'Next, Kerf walks through this unit\'s interface.' : '接下來由小切導覽本單元介面。';
     var g = document.getElementById('kintroGo'), x = document.getElementById('kintroX');
     g.textContent = en() ? 'Start tour' : '開始導覽'; x.textContent = en() ? 'Skip' : '略過';
-    function close(run){ IB.hidden = true; g.onclick = x.onclick = null; removeEventListener('keydown', key, true); if(run) go(); }
+    function close(run){ IB.hidden = true; g.onclick = x.onclick = null; removeEventListener('keydown', key, true); if(run) go(); else if(skip) skip(); }
     function key(e){ if(e.key === 'Escape'){ e.stopPropagation(); close(false); } else if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); close(true); } }
     g.onclick = function(){ close(true); }; x.onclick = function(){ close(false); };
     addEventListener('keydown', key, true);
@@ -9205,8 +9205,17 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
   addEventListener('resize', function(){ if(!box.hidden) show(); });
   addEventListener('keydown', function(e){ if(box.hidden) return; if(e.key === 'Escape'){ k = list.length; show(); } else if(e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' '){ e.preventDefault(); k++; show(); } });
   var sb = document.getElementById('introStartBtn');
+  /* 12/2 嘉生：第一次進網站 → 一進單元一就先播小切導覽動畫；按「開始導覽」才接總導覽＋單元一介面導覽；按「略過」兩個都不跑 */
+  function firstRun(){
+    var u = curUnit() || 'unit-1';
+    mark('kerf_ut_' + u);
+    ready('#slide-' + u + ' > .slide-stage', function(){
+      intro(u, function(){ startTotal(function(){ setTimeout(function(){ var ex = window.KerfRoute && window.KerfRoute.guide ? window.KerfRoute.guide(u) : []; spot(UNIT(u).concat(ex || [])); }, 300); }); },
+        function(){ mark('kerf_tour_done'); });
+    });
+  }
   if(sb) sb.addEventListener('click', function(){
-    if(!seen('kerf_tour_done')) setTimeout(function(){ startTotal(function(){ setTimeout(maybeUnit, 300); }); }, 1100); });
+    if(!seen('kerf_tour_done')) setTimeout(firstRun, 900); });
   document.addEventListener('click', function(e){ var t = e.target.closest && e.target.closest('[data-tour-unit]'); if(!t) return; e.stopPropagation();
     var u = t.dataset.tourUnit, ex = window.KerfRoute && window.KerfRoute.guide ? window.KerfRoute.guide(u) : [];
     start(u, ex); });
@@ -9239,7 +9248,7 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
   .pager-slide.route-on:has(.route.sf-open:not([data-kind="frame"])) > .slide-stage{bottom:78px!important;right:var(--dw)!important;}
   .sf-tabs{position:absolute;right:0;bottom:120px;z-index:31;display:flex;flex-direction:column;gap:10px;transition:right .38s cubic-bezier(.2,.8,.3,1);pointer-events:auto;}
   .route.sf-open:not([data-kind="frame"]) .sf-tabs,.route.sf-lab .sf-tabs{right:var(--dw);}
-  .sf-tab{border:3px solid #1F1D1A;border-right:0;border-radius:14px 0 0 14px;background:#FFFDF6;color:#1F1D1A;font:900 .95rem "Noto Sans TC",system-ui,sans-serif;padding:16px 10px;writing-mode:vertical-rl;letter-spacing:.14em;cursor:pointer;box-shadow:-3px 3px 0 rgba(0,0,0,.22);}
+  .sf-tab{border:3px solid #1F1D1A;border-right:0;border-radius:14px 0 0 14px;background:#FFFDF6;color:#1F1D1A;font:900 .95rem "Noto Sans TC",system-ui,sans-serif;padding:16px 10px;-webkit-writing-mode:vertical-rl;writing-mode:vertical-rl;letter-spacing:.14em;cursor:pointer;box-shadow:-3px 3px 0 rgba(0,0,0,.22);}
   .sf-tab-v{background:#1F1D1A;color:#fff;}
   .route.sf-open:not([data-kind="video"]):not([data-kind="frame"]) .sf-tab-op,.route.sf-lab .sf-tab-op{background:#F7D84A;color:#1F1D1A;}
   .route.sf-open[data-kind="video"] .sf-tab-v{background:#F7D84A;color:#1F1D1A;}
