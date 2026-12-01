@@ -578,6 +578,11 @@ button.layer-row{cursor:pointer;}
 }
 .part-callout .name{font-weight:700;font-size:13px;margin-bottom:3px;color:#fff;}
 .part-callout::after{content:'';position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-top-color:#15140F;}
+.part-callout.xpl-side{transform:none;margin-top:0;max-width:none;box-sizing:border-box;font-size:13px;}
+.part-callout.xpl-side::after{display:none;}
+.xpl-lead{position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:visible;}
+.xpl-lead path{stroke:#D2392B;stroke-width:2.5;stroke-dasharray:6 4;fill:none;}
+.xpl-lead circle{fill:#D2392B;stroke:#FFFDF6;stroke-width:2;}
 
 /* 單元一 3D 機台：還沒看過的零件上的藍點 */
 .hot-layer{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden;}
@@ -3600,8 +3605,45 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     }
     buildHotspots();
 
+    /* 12/2：展開資訊圖時，說明視窗不蓋在零件上，改放到機台旁邊比較空的那一側，用一條線連回零件；兩側都太窄就放到下方 */
+    var xLead = null;
+    function leadHide(){ if(xLead) xLead.style.display = 'none'; if(opts.calloutEl) opts.calloutEl.classList.remove('xpl-side'); }
+    function xplCallout(x, y){
+      var el = opts.calloutEl, W = canvasEl.clientWidth, H = canvasEl.clientHeight;
+      /* 整台展開後的機台在畫面上佔多寬：把每個零件外框的 8 個角投影到螢幕上 */
+      var minX = 1e9, maxX = -1e9, bb = new THREE.Box3(), cv = new THREE.Vector3();
+      (xpl.groups || []).forEach(function(g){ g.meshes.forEach(function(o){ bb.setFromObject(o.m); if(bb.isEmpty()) return;
+        for(var k = 0; k < 8; k++){ cv.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).project(camera);
+          var sx = (cv.x*0.5+0.5) * W; if(sx < minX) minX = sx; if(sx > maxX) maxX = sx; } }); });
+      if(minX > maxX) return false;
+      minX -= 8; maxX += 8;
+      var padR = 58, top0 = 56, bot0 = 84;
+      var freeL = minX - 12, freeR = (W - padR) - maxX;
+      el.classList.add('xpl-side'); el.style.display = 'block';
+      var side = freeL >= freeR ? 'L' : 'R', free = Math.max(freeL, freeR), cw, left, tp;
+      if(free >= 190){
+        cw = Math.min(280, free - 12); el.style.width = cw + 'px';
+        var ch = el.offsetHeight;
+        left = side === 'L' ? Math.max(10, minX - 12 - cw) : maxX + 12;
+        tp = Math.max(top0, Math.min(H - ch - bot0, y - ch / 2));
+      } else {
+        cw = Math.min(420, W - padR - 20); el.style.width = cw + 'px';
+        var ch2 = el.offsetHeight;
+        left = Math.max(10, (W - padR - cw) / 2); tp = H - ch2 - bot0; side = 'B';
+      }
+      el.style.left = left + 'px'; el.style.top = tp + 'px';
+      if(!xLead){ xLead = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); xLead.setAttribute('class', 'xpl-lead'); xLead.innerHTML = '<path/><circle r="5"/>'; canvasEl.appendChild(xLead); }
+      var h = el.offsetHeight, ax, ay;
+      if(side === 'L'){ ax = left + cw; ay = Math.max(tp + 14, Math.min(tp + h - 14, y)); }
+      else if(side === 'R'){ ax = left; ay = Math.max(tp + 14, Math.min(tp + h - 14, y)); }
+      else { ax = Math.max(left + 14, Math.min(left + cw - 14, x)); ay = tp; }
+      xLead.style.display = 'block';
+      xLead.firstChild.setAttribute('d', 'M' + ax + ' ' + ay + ' L' + x + ' ' + y);
+      xLead.lastChild.setAttribute('cx', x); xLead.lastChild.setAttribute('cy', y);
+      return true;
+    }
     function updateCalloutPosition(){
-      if(!selectedMesh || !opts.calloutEl) return;
+      if(!selectedMesh || !opts.calloutEl){ leadHide(); return; }
       var box = new THREE.Box3().setFromObject(selectedMesh);
       selectedAnchor = box.getCenter(selectedAnchor);
       var topPoint = selectedAnchor.clone(); topPoint.y = box.max.y;
@@ -3609,6 +3651,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       if(v.z > 1){ opts.calloutEl.style.display = 'none'; if(opts.dotEl) opts.dotEl.style.display = 'none'; return; }
       var x = (v.x*0.5+0.5) * canvasEl.clientWidth;
       var y = (-(v.y*0.5)+0.5) * canvasEl.clientHeight;
+      var cen = selectedAnchor.clone().project(camera), cx = (cen.x*0.5+0.5) * canvasEl.clientWidth, cy = (-(cen.y*0.5)+0.5) * canvasEl.clientHeight;
+      if(xpl.on && xplCallout(cx, cy)){ if(opts.dotEl) opts.dotEl.style.display = 'none'; return; }
+      leadHide(); opts.calloutEl.style.width = '';
       opts.calloutEl.style.display = 'block';
       opts.calloutEl.style.left = x + 'px';
       opts.calloutEl.style.top = (y - 10) + 'px';
