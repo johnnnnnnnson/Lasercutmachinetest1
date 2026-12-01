@@ -1803,8 +1803,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         <h2 class="block-title"><span class="num">04</span>判斷檔案是否能成功雷切</h2>
         
         <div class="filecheck" id="fileCheck">
-          <div class="filecheck-head"><span class="filecheck-count mono" id="fcCount">1 / 6</span></div>
-          <div class="filecheck-stage"><svg class="filecheck-svg" id="fcSvg" viewBox="0 0 200 100"></svg></div>
+          <div class="filecheck-head"><span class="filecheck-count mono" id="fcCount">1 / 6</span><span class="fc-q" id="fcQ"></span></div>
+          <div class="filecheck-stage"><svg class="filecheck-svg" id="fcSvg" viewBox="0 0 200 100"></svg><span class="fc-tag" id="fcTag"></span></div>
+          <div class="fc-look" id="fcLook"></div>
           <div class="filecheck-choices" id="fcChoices">
             <button type="button" class="btn btn-ghost fc-btn" data-choice="ok">✓ 可以用</button>
             <button type="button" class="btn btn-ghost fc-btn" data-choice="bad">✗ 不能用</button>
@@ -4210,20 +4211,30 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   (function(){
     var root = document.getElementById('fileCheck');
     if(!root) return;
+    /* 12/2 重新設計：題目圖一律用黑線（不再先用紅綠洩漏答案），答完才變色；
+       每題先說「這個東西要拿去做什麼」，再給軟體裡會看到的線索（節點、物件類型）。
+       文字兩題：未轉外框＝一般字（不會閃）＋文字框；已轉外框＝字的外框線在閃，上面有節點。 */
     var ITEMS = [
-      { correct:'bad', verdict:'開放路徑，不可用', reason:'路徑沒有閉合，切割時無法形成完整分離的輪廓，成品仍會相連。',
-        svg:'<path d="M20 15 h90 v70 h-70" fill="none" stroke="var(--crit)" stroke-width="3" stroke-linecap="round"/>' },
-      { correct:'ok', verdict:'封閉路徑，可用', reason:'起點與終點完全重合，機器知道這是一個完整的切割輪廓。',
-        svg:'<rect x="20" y="15" width="90" height="70" rx="8" fill="none" stroke="var(--safe)" stroke-width="3"/>' },
-      { correct:'bad', verdict:'點陣圖當切割線，不可用', reason:'像素網格沒有路徑座標，機器不知道該沿哪一條線移動——需先重新描圖成向量。',
-        svg:'<g fill="var(--crit)" opacity=".55"><rect x="20" y="15" width="10" height="10"/><rect x="32" y="15" width="10" height="10"/><rect x="44" y="15" width="10" height="10"/><rect x="20" y="27" width="10" height="10"/><rect x="32" y="27" width="10" height="10"/><rect x="44" y="27" width="10" height="10"/><rect x="20" y="39" width="10" height="10"/><rect x="32" y="39" width="10" height="10"/><rect x="44" y="39" width="10" height="10"/></g>' },
-      { correct:'ok', verdict:'向量路徑，可用', reason:'由座標節點組成，機器能精準沿著節點路徑移動雷射頭。',
-        svg:'<path d="M30 75 L60 25 L90 75 Z" fill="none" stroke="var(--safe)" stroke-width="2.5"/><circle cx="30" cy="75" r="2.5" fill="var(--safe)"/><circle cx="60" cy="25" r="2.5" fill="var(--safe)"/><circle cx="90" cy="75" r="2.5" fill="var(--safe)"/>' },
-      { correct:'bad', verdict:'未轉外框的文字，不可用', reason:'若加工電腦沒安裝同一套字型，文字可能跑位、變形甚至消失。',
-        svg:'<text x="30" y="60" font-size="42" font-family="Georgia, serif" fill="var(--crit)">Aa</text>' },
-      { correct:'ok', verdict:'文字已轉外框，可用', reason:'文字轉成路徑後，不論在哪台電腦開啟，形狀都不會跑掉。',
-        svg:'<path d="M28 60 L40 30 L52 30 L64 60 M32 48 H60" fill="none" stroke="var(--safe)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' }
+      { correct:'bad', q:'這條線要拿去「切割」，切下一塊長方形。可以直接送出嗎？', tag:'⌇ 路徑', look:'看線的兩端：有沒有接起來？',
+        verdict:'開放路徑，不可用', reason:'路徑沒有閉合，切割時無法形成完整分離的輪廓，成品仍會相連。',
+        svg:'<path d="M50 20 H150 V80 H70" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="20" r="4" fill="#FFFDF6" stroke="currentColor" stroke-width="2"/><circle cx="70" cy="80" r="4" fill="#FFFDF6" stroke="currentColor" stroke-width="2"/><g class="fc-gap"><path d="M50 26 V74 M56 80 H64" stroke="#D2392B" stroke-width="2" stroke-dasharray="3 4" fill="none"/></g>' },
+      { correct:'ok', q:'這條線要拿去「切割」，切下一塊長方形。可以直接送出嗎？', tag:'⌇ 路徑', look:'看線的兩端：有沒有接起來？',
+        verdict:'封閉路徑，可用', reason:'起點與終點完全重合，機器知道這是一個完整的切割輪廓。',
+        svg:'<rect x="50" y="20" width="100" height="60" fill="none" stroke="currentColor" stroke-width="3"/><g fill="#FFFDF6" stroke="currentColor" stroke-width="2"><rect x="46" y="16" width="8" height="8"/><rect x="146" y="16" width="8" height="8"/><rect x="146" y="76" width="8" height="8"/><rect x="46" y="76" width="8" height="8"/></g>' },
+      { correct:'bad', q:'這個愛心要拿去「切割」出外形。這個檔案可以直接用嗎？', tag:'▦ 圖片（JPG）', look:'放大看：邊緣是一條線，還是一格一格的點？',
+        verdict:'點陣圖當切割線，不可用', reason:'像素網格沒有路徑座標，機器不知道該沿哪一條線移動——需先重新描圖成向量。',
+        svg:(function(){ var H=['0011011100','0111111110','0111111110','0011111100','0001111000','0000110000'], g=''; H.forEach(function(r,y){ for(var x=0;x<r.length;x++) if(r[x]==='1') g+='<rect x="'+(50+x*10)+'" y="'+(20+y*10)+'" width="9.2" height="9.2" fill="currentColor" opacity=".75"/>'; }); return g+'<circle cx="152" cy="34" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M163 45 L176 58" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'; })() },
+      { correct:'ok', q:'這個三角形要拿去「切割」出外形。這個檔案可以直接用嗎？', tag:'⌇ 路徑（SVG）', look:'看邊緣：是一條線，上面有節點嗎？',
+        verdict:'向量路徑，可用', reason:'由座標節點組成，機器能精準沿著節點路徑移動雷射頭。',
+        svg:'<path d="M70 82 L100 18 L130 82 Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><g fill="#FFFDF6" stroke="currentColor" stroke-width="2"><rect x="66" y="78" width="8" height="8"/><rect x="96" y="14" width="8" height="8"/><rect x="126" y="78" width="8" height="8"/></g>' },
+      { correct:'bad', q:'「MAKER」這幾個字要拿去「切割」成字形。拿到別台電腦開，可以直接用嗎？', tag:'T 文字（字型：Georgia）', look:'這幾個字是「字」還是「線」？外框有沒有在閃？',
+        verdict:'未轉外框的文字，不可用', reason:'它還是「文字」，形狀要靠電腦裡的字型來畫。若加工電腦沒安裝同一套字型，文字可能跑位、變形甚至消失。',
+        svg:'<rect x="34" y="24" width="132" height="52" fill="none" stroke="#2F6FE0" stroke-width="1.5" stroke-dasharray="4 3"/><text x="100" y="64" text-anchor="middle" font-size="34" font-weight="700" font-family="Georgia, serif" fill="currentColor">MAKER</text>' },
+      { correct:'ok', q:'「MAKER」這幾個字要拿去「切割」成字形。拿到別台電腦開，可以直接用嗎？', tag:'⌇ 路徑（已轉外框）', look:'這幾個字是「字」還是「線」？外框有沒有在閃？',
+        verdict:'文字已轉外框，可用', reason:'文字轉成路徑後，每個字都變成一圈一圈的外框線（閃爍的那條線），不論在哪台電腦開啟，形狀都不會跑掉。',
+        svg:'<text class="fc-outline" x="100" y="64" text-anchor="middle" font-size="34" font-weight="700" font-family="Georgia, serif" fill="none" stroke="currentColor" stroke-width="1.6">MAKER</text><g class="fc-nodes" fill="#FFFDF6" stroke="#2F6FE0" stroke-width="1.2"><rect x="38" y="38" width="4" height="4"/><rect x="38" y="62" width="4" height="4"/><rect x="62" y="38" width="4" height="4"/><rect x="80" y="62" width="4" height="4"/><rect x="104" y="38" width="4" height="4"/><rect x="122" y="62" width="4" height="4"/><rect x="140" y="38" width="4" height="4"/><rect x="158" y="62" width="4" height="4"/></g>' }
     ];
+    var qEl = document.getElementById('fcQ'), tagEl = document.getElementById('fcTag'), lookEl = document.getElementById('fcLook');
     var svgEl = document.getElementById('fcSvg');
     var countEl = document.getElementById('fcCount');
     var choicesEl = document.getElementById('fcChoices');
@@ -4233,8 +4244,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     var idx = 0;
     function renderItem(){
       var item = ITEMS[idx];
-      svgEl.innerHTML = item.svg;
+      svgEl.innerHTML = item.svg; svgEl.classList.remove('is-ok','is-bad');
       countEl.textContent = (idx + 1) + ' / ' + ITEMS.length;
+      if(qEl) qEl.textContent = item.q; if(tagEl) tagEl.textContent = item.tag; if(lookEl) lookEl.innerHTML = '<b>怎麼看</b><span></span>', lookEl.lastChild.textContent = item.look;
       feedbackEl.hidden = true;
       nextBtn.hidden = true;
       btns.forEach(function(b){ b.disabled = false; b.classList.remove('is-correct','is-wrong'); });
@@ -4247,6 +4259,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         if(b.dataset.choice === item.correct) b.classList.add('is-correct');
         else if(b.dataset.choice === choice) b.classList.add('is-wrong');
       });
+      svgEl.classList.add(item.correct === 'ok' ? 'is-ok' : 'is-bad');
       feedbackEl.hidden = false;
       feedbackEl.innerHTML = '<strong>' + (choice === item.correct ? '判斷正確——' : '') + item.verdict + '</strong>' + item.reason;
       nextBtn.hidden = false;
@@ -9529,5 +9542,22 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 .k-replay[hidden]{display:none;}
 .k-replay:hover{background:#F7D84A;}
 @media (max-width:600px){ .k-replay{left:84px;height:30px;padding:0 10px;font-size:.76rem;} }
+</style>
+
+<style>
+/* 12/2 單元二判斷檔案：題目句、怎麼看、物件類型標籤；答案揭曉前一律黑線 */
+.filecheck-head{display:flex;align-items:flex-start;justify-content:flex-start;gap:10px;text-align:left;}
+.fc-q{flex:1;font-weight:800;font-size:1rem;line-height:1.5;color:var(--ink,#1F1D1A);}
+.filecheck-stage{position:relative;}
+.filecheck-svg{color:var(--ink,#1F1D1A);transition:color .3s;max-width:340px!important;}
+.filecheck-svg.is-ok{color:var(--safe,#3FA66B);}
+.filecheck-svg.is-bad{color:var(--crit,#D2392B);}
+.filecheck-svg:not(.is-bad) .fc-gap{display:none;}
+.fc-tag{position:absolute;left:10px;top:8px;font:800 .72rem/1 "JetBrains Mono","Noto Sans TC",monospace;background:#FFFDF6;border:1.5px solid #1F1D1A;border-radius:6px;padding:4px 7px;color:#1F1D1A;}
+.fc-look{display:flex;gap:8px;align-items:baseline;font-size:.88rem;color:#5E594E;margin:6px 0 2px;}
+.fc-look b{flex:none;font-size:.72rem;background:#1F1D1A;color:#fff;border-radius:999px;padding:2px 8px;}
+.fc-outline{animation:fcBlink 1.1s ease-in-out infinite;}
+.fc-nodes{animation:fcBlink 1.1s ease-in-out infinite;}
+@keyframes fcBlink{50%{opacity:.2;}}
 </style>
 </body></html>
