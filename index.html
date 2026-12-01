@@ -31,7 +31,7 @@ html.kloading{overflow:hidden}
 <script>
 (function(){
   var el = document.getElementById('kLoad'), bar = el.querySelector('.kl-bar i'), tx = el.querySelector('.kl-s');
-  var EN = false; try{ EN = localStorage.getItem('kerf_lang') === 'en'; }catch(e){}
+  var EN = false; try{ EN = localStorage.getItem('kerf_lang') === 'en'; localStorage.setItem('kerf_vlang', EN ? 'en' : 'zh'); }catch(e){}
   if(EN){ el.querySelector('.kl-t').textContent = "Maker's Craft: Laser Cutter Guide"; }
   var MSG = EN ? ['Loading the page…', 'Building the 3D machine…', 'Almost ready…'] : ['載入網頁中…', '組裝 3D 雷切機…', '快好了…'];
   var p = 0, goal = 35, t0 = Date.now(), done = false;
@@ -1596,6 +1596,8 @@ html[data-subsz="s"] .rv-sub{font-size:clamp(11px,2.4cqw,16px);}
 .rv-szbtn:hover{opacity:1;background:rgba(0,0,0,.8);}
 .rv-now{display:flex;flex-direction:column;gap:2px;padding:12px 16px 4px;border-top:1px solid var(--line);}
 .rv-now b{font-size:.95rem;}
+.rv-now-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.rv-now-h .rv-szbtn{position:static;flex:none;margin-left:auto;background:#1F1D1A;opacity:1;}
 .rv-now span{font-size:.84rem;color:var(--text-dim);line-height:1.6;}
 .rv-rel{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding:0 16px 12px;}
 .rv-rel .xp-chip{margin:8px 0 0;}
@@ -1639,6 +1641,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         <p class="intro-sub classic-only">練到你有把握，不是讀到你以為懂。</p>
         <p class="hero-tagline hero-only">從開機到成品，<br><span class="hl">一起把想法切出來！</span></p>
         <button type="button" class="btn btn-primary btn-lg" id="introStartBtn">進入網站 →</button>
+        <div class="k-langpick" role="group" aria-label="語言 Language"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><button type="button" class="kgear-opt klp-opt" data-lang="zh">中文</button><button type="button" class="kgear-opt klp-opt" data-lang="en">English</button></div>
         <p class="intro-meta mono classic-only">4 個單元 · 約 2 小時</p>
         
       </div>
@@ -5692,7 +5695,8 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       } else { curTrack = null; }
       showCue();
       video.load();
-      now.innerHTML = '<b></b><span></span>';
+      now.innerHTML = '<div class="rv-now-h"><b></b></div><span></span>';
+      now.querySelector('.rv-now-h').appendChild(szb);
       now.querySelector('b').textContent = v.t;
       now.querySelector('span').textContent = v.d;
       rel.innerHTML = '';
@@ -8833,6 +8837,75 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       if(tgt !== gHl){ if(gHl) gHl.classList.remove('kg-hl'); gHl = tgt; if(tgt) tgt.classList.add('kg-hl'); }
     }
     if(U1M) setInterval(guideTick, 350);
+    /* 12/2：紅箭頭「下一步點這裡」（單元一、二）。開頁籤、展開資訊圖：馬上出現；其他：停住 8 秒才出現。點對就換下一個／消失 */
+    if(unitId === 'unit-1' || unitId === 'unit-2'){
+      var kna = el('div', 'kn-arrow'); kna.hidden = true;
+      kna.innerHTML = '<span class="kn-bub"></span><span class="kn-tip"></span>';
+      document.body.appendChild(kna);
+      var knKey = '', knT = Date.now(), knAct = Date.now(), knTgt = null, knMode = '';
+      ['pointerdown', 'keydown'].forEach(function(ev){ document.addEventListener(ev, function(){ knAct = Date.now(); }, true); });
+      function knEn(){ return document.documentElement.getAttribute('data-lang') === 'en'; }
+      function knWant(){
+        var open = route.classList.contains('sf-open'), st = S[state.cur]; if(!st) return null;
+        if(U1M){
+          var g = U1M.guide(state.cur, open); if(!g || !g.sel) return null;
+          return { sel:g.sel, t:g.t, k:g.t + '|' + (g.n || '') };
+        }
+        if(st.kind === 'video' && !open) return { sel:'.sf-tab-v', t:'', k:'v' + state.cur };
+        if(st.kind !== 'video' && st.kind !== 'frame' && !open) return { sel:'.sf-tab-op', t:'', k:'o' + state.cur };
+        if(open && leaveDone(state.cur) && state.cur < S.length - 1) return { sel:'.mp-next', t:'', k:'n' + state.cur };
+        return null;
+      }
+      function knLabel(w){
+        var en = knEn(), s = w.sel;
+        if(s.indexOf('sf-tab-op') >= 0) return en ? 'Start here' : '從這裡開始';
+        if(s.indexOf('sf-tab-v') >= 0) return en ? 'Watch the demo first' : '先看示範影片';
+        if(s.indexOf('xpl-toggle') >= 0) return /收合/.test(w.t) ? (en ? 'Tap to put it back' : '點這裡收合') : (en ? 'Tap to see the parts' : '點這裡看零件');
+        if(s.indexOf('mp-next') >= 0) return en ? 'Next station' : '按這裡到下一站';
+        if(s.indexOf('video-slot') >= 0) return en ? 'Play the demo' : '點播放看示範';
+        return en ? 'Tap here' : '點這裡';
+      }
+      function knNow(w){ return /sf-tab-op|sf-tab-v|xpl-toggle/.test(w.sel); }
+      function knBlocked(){
+        if(document.body.dataset.slide !== unitId) return true;
+        if(document.documentElement.classList.contains('kloading')) return true;
+        try{ if(!localStorage.getItem('kerf_tour_done')) return true; }catch(e){}
+        if(window.kerfSpotOpen && window.kerfSpotOpen()) return true;
+        var ki = document.getElementById('kintro'); if(ki && !ki.hidden) return true;
+        if(document.body.classList.contains('m3d-on')) return true;
+        var dp = document.getElementById('progressDrawer'); if(dp && dp.classList.contains('is-open')) return true;
+        return false;
+      }
+      function knTick(){
+        var w = knBlocked() ? null : knWant();
+        if(!w){ knTgt = null; kna.hidden = true; if(knKey) knKey = ''; return; }
+        if(w.k !== knKey){ knKey = w.k; knT = Date.now(); }
+        var tgt = w.sel.charAt(0) === '#' ? document.querySelector(w.sel) : slide.querySelector(w.sel);
+        var idle = Date.now() - Math.max(knT, knAct);
+        if(!tgt || (!knNow(w) && idle < 8000)){ knTgt = null; kna.hidden = true; return; }
+        knTgt = tgt; kna.querySelector('.kn-bub').textContent = knLabel(w);
+      }
+      function knPlace(){
+        if(knTgt){
+          var r = knTgt.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, ok = r.width > 0 && r.height > 0 && r.right > 0 && r.left < W && r.bottom > 0 && r.top < H;
+          if(ok){ var hit = document.elementFromPoint(Math.min(W - 1, Math.max(0, r.left + r.width / 2)), Math.min(H - 1, Math.max(0, r.top + r.height / 2))); ok = !!hit && (hit === knTgt || knTgt.contains(hit) || hit.contains(knTgt)); }
+          if(!ok){ kna.hidden = true; }
+          else {
+            var mode = r.right > W - 90 && r.width < 120 ? 'L' : (r.top < 150 ? 'B' : 'T');
+            if(mode !== knMode){ knMode = mode; kna.className = 'kn-arrow kn-' + mode; kna.querySelector('.kn-tip').textContent = mode === 'L' ? '▶' : (mode === 'B' ? '▲' : '▼'); }
+            kna.hidden = false;
+            var bw = kna.offsetWidth, bh = kna.offsetHeight, x, y;
+            if(mode === 'L'){ x = r.left - 8 - bw; y = r.top + r.height / 2 - bh / 2; }
+            else if(mode === 'B'){ x = r.left + r.width / 2 - bw / 2; y = r.bottom + 6; }
+            else { x = r.left + r.width / 2 - bw / 2; y = r.top - 6 - bh; }
+            x = Math.max(8, Math.min(W - bw - 8, x)); y = Math.max(8, Math.min(H - bh - 8, y));
+            kna.style.left = Math.round(x) + 'px'; kna.style.top = Math.round(y) + 'px';
+          }
+        } else kna.hidden = true;
+        requestAnimationFrame(knPlace);
+      }
+      setInterval(knTick, 300); requestAnimationFrame(knPlace);
+    }
     var _go0 = go; go = function(i, a){ var r = _go0.apply(this, arguments); if(S[state.cur] && state.cur !== vIdx) lastOp = state.cur; return r; };
     render(false);
     if(U1M) U1M.init();
@@ -9595,6 +9668,54 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 @media (max-width:600px){ .ka-stage{grid-template-columns:60px 1fr;padding:12px;} .ka-m{width:60px;grid-row:1;} .ka-art{grid-column:1 / -1;} .ka-bub{font-size:.95rem;} }
 </style>
 <button type="button" class="k-replay" id="kReplay" hidden>⟲ 重新導覽</button>
+<button type="button" class="k-globe" id="kGlobe" hidden aria-label="切換語言 Switch language"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><span class="k-globe-t">EN</span></button>
+<script>
+/* 12/2：🌐 語言鍵（網站＋影片一起切）。固定在左上角工具列旁；封面另有「中文｜English」 */
+(function(){
+  var g = document.getElementById('kGlobe'), t = g.querySelector('.k-globe-t');
+  function lang(){ try{ return localStorage.getItem('kerf_lang') === 'en' ? 'en' : 'zh'; }catch(e){ return 'zh'; } }
+  function place(){
+    var u = document.body.dataset.slide || 'home'; g.hidden = (u === 'home');
+    var r = document.getElementById('kReplay'), left = 92;
+    if(r && !r.hidden){ var b = r.getBoundingClientRect(); if(b.width) left = Math.round(b.right + 10); }
+    g.style.left = left + 'px';
+    t.textContent = lang() === 'en' ? '中' : 'EN';
+  }
+  g.addEventListener('click', function(){
+    var to = lang() === 'en' ? 'zh' : 'en', b = document.querySelector('#kgear .kgear-opt[data-lang="' + to + '"]');
+    if(b) b.click(); setTimeout(place, 60); setTimeout(place, 400);
+  });
+  new MutationObserver(function(){ setTimeout(place, 0); }).observe(document.body, { attributes:true, attributeFilter:['data-slide'] });
+  window.addEventListener('resize', place); window.addEventListener('kerf-lang', function(){ setTimeout(place, 60); setTimeout(place, 400); });
+  /* 畫面變窄（直放、抽屜打開）時，右上的「展開資訊圖／俯視」若撞到 🌐，往下移一排 */
+  function dodge(){
+    var gr = g.hidden ? null : g.getBoundingClientRect(), u = document.body.dataset.slide || '';
+    Array.prototype.forEach.call(document.querySelectorAll('.xpl-bar, .stage-view-btn'), function(x){
+      var mine = gr && x.closest('#slide-' + u);
+      if(!mine){ x.classList.remove('kg-dodge'); return; }
+      x.classList.remove('kg-dodge'); var r = x.getBoundingClientRect();
+      if(r.width && r.left < gr.right + 8 && r.top < gr.bottom + 4) x.classList.add('kg-dodge');
+    });
+  }
+  setInterval(dodge, 400);
+  place(); setTimeout(place, 800);
+})();
+</script>
+<style>
+.rv-lgbtn{display:none!important;}
+.k-globe{position:fixed;top:14px;left:92px;z-index:9400;height:32px;display:flex;align-items:center;gap:5px;padding:0 11px 0 9px;border:2.5px solid #1F1D1A;border-radius:999px;background:#FFFDF6;color:#1F1D1A;font:900 .8rem/1 "Noto Sans TC",system-ui,sans-serif;box-shadow:2px 2px 0 #1F1D1A;cursor:pointer;white-space:nowrap;}
+.k-globe[hidden]{display:none;}
+.xpl-bar.kg-dodge{top:56px!important;}
+.stage-view-btn.kg-dodge{top:96px!important;}
+.k-globe:hover{background:#F7D84A;}
+.k-globe svg{flex:none;}
+@media (max-width:600px){ .k-globe{height:30px;padding:0 9px 0 7px;font-size:.74rem;} }
+.k-langpick{display:flex;align-items:center;justify-content:center;gap:6px;margin:14px auto 0;color:#1F1D1A;}
+.k-langpick .klp-opt{border:2px solid #1F1D1A;border-radius:999px;background:#FFFDF6;color:#1F1D1A;font:800 .9rem/1 "Noto Sans TC",system-ui,sans-serif;padding:7px 14px;cursor:pointer;text-align:center;}
+.k-langpick .klp-opt[aria-pressed="true"]{background:#1F1D1A;color:#FFFDF6;}
+.k-langpick .klp-opt[aria-pressed="true"]::after{content:"";}
+</style>
+
 <script>
 /* 12/1：每個單元、不管在操作、影片還是實驗室，畫面上方都找得到「重新導覽」：先播小切前導動畫，再跑明亮區導覽 */
 (function(){
@@ -9631,5 +9752,22 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 .rv-buf[hidden]{display:none}
 .rv-buf i{width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#F7D84A;animation:rvSpin .8s linear infinite}
 @keyframes rvSpin{to{transform:rotate(360deg)}}
+</style>
+<style>
+/* 12/2 紅箭頭：下一步點這裡 */
+.kn-arrow{position:fixed;left:0;top:0;z-index:9300;display:flex;align-items:center;gap:2px;pointer-events:none;font-family:"Noto Sans TC",system-ui,sans-serif;}
+.kn-arrow[hidden]{display:none;}
+.kn-arrow.kn-T{flex-direction:column;}
+.kn-arrow.kn-B{flex-direction:column-reverse;}
+.kn-arrow.kn-L{flex-direction:row;}
+.kn-bub{background:#FFFDF6;border:2.5px solid #1F1D1A;border-radius:14px;padding:6px 12px;box-shadow:3px 4px 0 #1F1D1A;font-weight:900;font-size:.92rem;white-space:nowrap;color:#1F1D1A;}
+.kn-tip{font-size:1.6rem;line-height:1;color:#D2392B;text-shadow:0 2px 0 #FFFDF6;}
+.kn-T .kn-tip{animation:knBobY 1s ease-in-out infinite;}
+.kn-B .kn-tip{animation:knBobY2 1s ease-in-out infinite;}
+.kn-L .kn-tip{animation:knBobX 1s ease-in-out infinite;}
+@keyframes knBobY{50%{transform:translateY(6px);}}
+@keyframes knBobY2{50%{transform:translateY(-6px);}}
+@keyframes knBobX{50%{transform:translateX(6px);}}
+@media (max-width:600px){ .kn-bub{font-size:.8rem;padding:5px 9px;} }
 </style>
 </body></html>
