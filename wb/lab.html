@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<script src="../i18n.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>白板實驗室</title>
+<script>window.KERF_VIDEO_BASE="../v/";</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: 左：板子（主角）；右：控制欄（材質、模式、畫筆、功率、速度、執行）＋結果卡；下：四格目標＋嘗試紀錄。手繪紙本風格。 */
+:root{
+  --paper:#FAF6EC; --ink:#1F1D1A; --dim:#6E675B; --line:#1F1D1A; --card:#FFFDF6; --soft:#F1EADB;
+  --blue:#2463D9; --blue-s:#DCE7FB; --green:#23865A; --green-s:#DDF1E6; --orange:#D2602A; --orange-s:#FBE3D5; --hl:#F7D84A;
+  --f:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1B1A17;--ink:#F1ECE1;--dim:#ABA394;--line:#F1ECE1;--card:#24221E;--soft:#2D2A25;--blue:#7FA6F2;--blue-s:#1D2A45;--green:#5CC48A;--green-s:#183325;--orange:#F08A55;--orange-s:#3A2618;--hl:#E8C83A;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#1B1A17;--ink:#F1ECE1;--dim:#ABA394;--line:#F1ECE1;--card:#24221E;--soft:#2D2A25;--blue:#7FA6F2;--blue-s:#1D2A45;--green:#5CC48A;--green-s:#183325;--orange:#F08A55;--orange-s:#3A2618;--hl:#E8C83A;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f);font-size:15px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top .u{font-family:var(--mono);font-size:.78rem;font-weight:700;color:var(--dim);letter-spacing:.06em}
+.top h1{margin:0;font-size:clamp(1.2rem,3.2vw,1.55rem);font-weight:900;background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 4px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:1fr}}
+.bd{position:relative;width:100%;aspect-ratio:3/2;max-width:100%;border:3px solid var(--line);border-radius:14px;box-shadow:6px 6px 0 var(--line);overflow:hidden;background:#C9A26B}
+.bd canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bd .c-ov{touch-action:none;cursor:crosshair}
+.stagewrap{position:relative;min-width:0}
+.screen{position:absolute;left:10px;top:10px;font:700 .76rem/1 var(--mono);background:rgba(31,29,26,.78);color:#9FF0B5;padding:7px 10px;border-radius:8px;pointer-events:none}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.box{border:3px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;box-shadow:4px 4px 0 var(--line);display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:.78rem;font-weight:900;color:var(--dim);letter-spacing:.04em}
+.seg{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;color:var(--ink);font:700 .9rem var(--f);padding:8px 6px;cursor:pointer}
+.seg button+button{border-left:2px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.sl{display:grid;grid-template-columns:3.2em 1fr 5.6em;align-items:center;gap:8px}
+.sl b{font-size:.9rem}
+.sl output{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700;text-align:right;font-size:.9rem}
+input[type=range]{width:100%;accent-color:var(--ink)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1 1 auto;padding:11px 14px;border:3px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:900 1rem var(--f);cursor:pointer;box-shadow:3px 3px 0 var(--line)}
+.btn.pri{background:var(--hl);color:#1F1D1A}
+.btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+.res{display:flex;flex-direction:column;gap:8px}
+.res .pill{align-self:flex-start;font-weight:900;padding:6px 14px;border-radius:999px;border:2px solid var(--line);box-shadow:2px 2px 0 var(--line)}
+.pill.low{background:var(--blue);color:#fff}.pill.ok{background:var(--green);color:#fff}.pill.high{background:var(--orange);color:#fff}
+.res .meta{font-family:var(--mono);font-size:.82rem;color:var(--dim)}
+.goals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+@media (max-width:1000px){.goals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.goals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.goal{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:4px}
+.goal b{font-size:.92rem}
+.goal span{font-size:.78rem;color:var(--dim);font-weight:700}
+.goal.done{background:var(--green-s);border-color:var(--green)}
+.goal.done span{color:var(--green)}
+.logwrap{overflow-x:auto;border:2px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.88rem}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--soft)}
+th{font-size:.76rem;color:var(--dim);font-weight:900}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-weight:900;font-size:.78rem;padding:2px 8px;border-radius:999px;color:#fff}
+.tag.low{background:var(--blue)}.tag.ok{background:var(--green)}.tag.high{background:var(--orange)}
+.empty{color:var(--dim);padding:14px;font-size:.88rem}
+.vmod{position:fixed;inset:0;background:rgba(10,10,10,.72);display:grid;place-items:center;z-index:20;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.vmod .in{width:min(860px,100%);background:var(--card);border:3px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.vmod video{width:100%;max-width:100%;aspect-ratio:16/9;background:#000;border-radius:8px}
+.vmod .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:900}
+h2{margin:0;font-size:1rem;font-weight:900}
+.mats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.chip{border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:700 .85rem var(--f);padding:7px 6px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.low2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:860px){.low2{grid-template-columns:1fr}}
+.chart svg{width:100%;height:auto;display:block}
+.chart text{fill:var(--dim);font:700 11px var(--mono)}
+.chart .ax{stroke:var(--ink);stroke-width:1.5}
+.chart .gd{stroke:var(--soft);stroke-width:1}
+.concl{display:flex;flex-direction:column;gap:10px}
+.cf{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700}
+.cf input{width:4.6em;padding:6px 8px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:700 .95rem var(--mono)}
+.fb{font-weight:900;padding:8px 12px;border-radius:10px;border:2px solid var(--line)}
+.fb.y{background:var(--green-s);color:var(--green);border-color:var(--green)}
+.fb.n{background:var(--orange-s);color:var(--orange);border-color:var(--orange)}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;font-weight:700;color:var(--dim)}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.unitdone{background:var(--green-s);color:var(--green);border:3px solid var(--green);border-radius:14px;padding:12px 16px;font-weight:900}
+
+/* 俯視的雷切機：機身、導軌、觸控螢幕，跟 3D 機台同一套顏色 */
+.mach{position:relative;background:linear-gradient(180deg,#3B3B40,#222226);border:3px solid #0E0E10;border-radius:22px;padding:6.5% 10.5% 5% 5%;box-shadow:0 8px 0 #0E0E10,0 16px 28px rgba(0,0,0,.25)}
+.mach .bd{border:3px solid #0E0E10;border-radius:6px;box-shadow:inset 0 0 0 2px #56565c;background:#1d1c1a}
+.mach .rail{position:absolute;top:5.5%;bottom:4%;width:1.4%;border-radius:4px;background:linear-gradient(90deg,#8E949B,#EEF0F2 45%,#7D8288);box-shadow:0 0 0 1.5px #0E0E10}
+.mach .rail.l{left:2.4%}.mach .rail.r{right:8.6%}
+.mach .side{position:absolute;right:1.6%;top:18%;width:5.2%;display:flex;flex-direction:column;align-items:center;gap:14px}
+.mach .lcd{width:100%;aspect-ratio:.62;border-radius:6px;background:linear-gradient(160deg,#5A8FD6,#2D5FAE);border:2px solid #0E0E10;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.mach .io{width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFE27A,#E8B514 70%);border:2px solid #0E0E10}
+.mach .screen{position:absolute;left:5%;top:1.6%;font:700 .74rem/1 var(--mono);background:#16324F;color:#9FE3FF;padding:6px 10px;border-radius:6px;border:2px solid #0E0E10;pointer-events:none;letter-spacing:.04em}
+.mach .screen.err{color:#FFB0A6;background:#4A1712}
+.mach .brand{position:absolute;right:11%;top:2.2%;font:900 .7rem/1 var(--mono);color:#8D8D93;letter-spacing:.18em}
+.stagewrap{position:relative;min-width:0}
+body.embed .top{display:none}
+body.embed{padding-block:12px 28px}
+.orbit{position:absolute;right:12%;bottom:-2px;transform:translateY(50%);z-index:3;border:3px solid #0E0E10;border-radius:999px;background:var(--hl);color:#1F1D1A;font:900 .88rem var(--f);padding:7px 14px;cursor:pointer;box-shadow:3px 3px 0 #0E0E10}
+/* dock：放在 3D 機台旁邊的面板，只管互動；機台外框、雷射頭都交給 3D */
+body.dock{padding:12px 14px 28px}
+body.dock .mach{background:none;border:0;box-shadow:none;padding:0;border-radius:0}
+body.dock .mach .rail,body.dock .mach .side,body.dock .mach .screen,body.dock .mach .brand{display:none}
+body.dock .mach .bd{border:3px solid var(--line);border-radius:12px;box-shadow:4px 4px 0 var(--line)}
+body.dock .main{grid-template-columns:1fr;gap:12px}
+body.dock .goals{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dock .low2{grid-template-columns:1fr}
+body.dock .orbit{position:fixed;right:12px;top:10px;bottom:auto;transform:none;padding:4px 12px;z-index:9}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <div class="top"><span class="u">UNIT 03 · 雷切機實驗室</span><h1>在板子上畫，調好參數，按執行</h1></div>
+
+  <div class="main">
+    <div class="stagewrap">
+      <div class="mach">
+        <div class="rail l"></div><div class="rail r"></div>
+        <div class="screen" id="screen">READY</div><span class="brand">beamo</span>
+        <div style="position:relative"><div id="board"></div></div>
+        <div class="side"><div class="lcd"></div><div class="io"></div></div>
+      </div>
+      <button type="button" class="orbit" id="orbitB" hidden>↺ 環視</button>
+    </div>
+
+    <div class="side">
+      <div class="box">
+        <div class="lbl">板材</div>
+        <div class="mats" id="mats">
+          <button type="button" class="chip" data-m="wood" data-t="3">木板 3mm</button><button type="button" class="chip" data-m="wood" data-t="5">木板 5mm</button>
+          <button type="button" class="chip" data-m="acrylic" data-t="3">壓克力 3mm</button><button type="button" class="chip" data-m="acrylic" data-t="5">壓克力 5mm</button>
+        </div>
+        <div class="lbl">模式</div>
+        <div class="seg" id="segMode"><button type="button" data-v="engrave" aria-pressed="true">刻印</button><button type="button" data-v="cut" aria-pressed="false">切割</button></div>
+        <div class="lbl">畫筆</div>
+        <div class="seg" id="segPen"><button type="button" data-v="vec" aria-pressed="true">SVG 線稿</button><button type="button" data-v="ras" aria-pressed="false">JPG／PNG</button></div>
+      </div>
+      <div class="box">
+        <div class="sl"><b>功率</b><input type="range" id="pw" min="5" max="100" step="1" value="20" aria-label="功率"><output id="pwO">20 %</output></div>
+        <div class="sl"><b>速度</b><input type="range" id="sp" min="20" max="400" step="5" value="300" aria-label="速度"><output id="spO">300 mm/s</output></div>
+        <div class="acts"><button type="button" class="btn pri" id="go">執行</button><button type="button" class="btn" id="fresh">新板子</button></div>
+        <button type="button" class="btn" id="lift" hidden>拿起切下的部分</button>
+      </div>
+      <div class="box res" id="res" hidden>
+        <span class="pill" id="resPill"></span>
+        <div class="meta" id="resMeta"></div>
+        <button type="button" class="btn" id="resVid">▶ 對照實拍</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="unitdone" id="allDone" hidden>✓ 六組參數結論都寫好了。單元四的任務會用到這些結論。</div>
+  <div class="goals" id="goals"></div>
+
+  <div class="low2">
+    <div class="box">
+      <div class="lbl"><span id="chT">功率 × 速度</span></div>
+      <div class="chart" id="chart"></div>
+      <div class="lg"><span><i style="background:var(--blue)"></i>太淺／沒切透</span><span><i style="background:var(--green)"></i>剛好</span><span><i style="background:var(--orange)"></i>太深／太焦</span><span><i style="background:rgba(35,134,90,.25);border-radius:2px"></i>合理區間（寫對結論後出現）</span></div>
+    </div>
+    <div class="box concl">
+      <div class="lbl"><span id="cT">寫下結論</span></div>
+      <p class="cnote" style="margin:0 0 8px;font-size:.8rem;line-height:1.5;color:#6B6458">木板、壓克力都寫下自己的結論；單元四正式實作時，會在「我的參數筆記」看到。</p>
+      <div class="cf"><span>速度</span><input type="number" id="cS" inputmode="numeric" aria-label="結論速度"><span>mm/s 時，功率</span><input type="number" id="cMin" inputmode="numeric" aria-label="最低功率"><span>%～</span><input type="number" id="cMax" inputmode="numeric" aria-label="最高功率"><span>% 剛好</span></div>
+      <button type="button" class="btn pri" id="cGo">送出結論</button>
+      <div class="fb" id="cFb" hidden></div>
+    </div>
+  </div>
+
+  <h2>嘗試紀錄</h2>
+  <div class="logwrap"><table><thead><tr><th>#</th><th>板材</th><th>模式</th><th>畫筆</th><th>功率</th><th>速度</th><th>結果</th></tr></thead><tbody id="log"></tbody></table></div>
+</div>
+
+<div class="vmod" id="vmod" hidden>
+  <div class="in">
+    <div class="hd"><span id="vT"></span><button type="button" class="btn" id="vX" style="flex:0 0 auto">關閉</button></div>
+    <video id="vid" controls playsinline preload="metadata"></video>
+  </div>
+</div>
+
+<script>
+if(/[?&]dock=1/.test(location.search)){ document.body.classList.add('dock'); document.getElementById('orbitB').textContent = '✕'; }
+/* 收起面板（display:none）時 iframe 的動畫會停；改用外層頁面的 requestAnimationFrame，加工才會繼續跑 */
+if(/[?&]dock=1/.test(location.search) && window.parent !== window){ try{ var _pr = window.parent.requestAnimationFrame.bind(window.parent); window.requestAnimationFrame = function(cb){ return _pr(cb); }; }catch(e){} }
+if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); document.getElementById('orbitB').hidden = false;
+  document.getElementById('orbitB').addEventListener('click', function(){ try{ parent.postMessage({ kerfWb:'orbit' }, '*'); }catch(e){} }); }
+</script>
+<script src="engine.js"></script>
+<script>
+(function(){
+  var K = window.Kerf, B = new K.Board(document.getElementById('board'));
+  var DOCK = /[?&]dock=1/.test(location.search); if(DOCK) B.noHead = true; window.KERF_BOARD = B;
+  function H(){ return DOCK ? window.KERF_HOST : null; }
+  window.addEventListener('kerf-host', function(){ if(H()) H().attach(B, S.mat, S.th); });
+  var S = { mat:'wood', th:3, mode:'engrave', pen:'vec' };
+  var VB = window.KERF_VIDEO_BASE || 'v/';
+  var RANGE = { engrave:{ min:20, max:400, step:5, def:300 }, cut:{ min:2, max:40, step:1, def:20 } };
+  var VID = {
+    wood:{ engrave:['U3-01.mp4',{ high:19.7, ok:33.3, low:44.5 }], cut:['U3-05.mp4',{ low:41.9, ok:51.5, high:77.7 }] },
+    acrylic:{ engrave:['U3-06.mp4',{ low:57.4, ok:76.8, high:76.8 }], cut:['U3-07.mp4',{ low:64.5, ok:78.9, high:95.5 }] }
+  };
+  var COMBOS = [['wood',0,'engrave','木板・刻印'],['acrylic',0,'engrave','壓克力・刻印'],['wood',3,'cut','木板 3mm・切割'],['wood',5,'cut','木板 5mm・切割'],['acrylic',3,'cut','壓克力 3mm・切割'],['acrylic',5,'cut','壓克力 5mm・切割']];
+  function keyOf(mat, th, mode){ return mode === 'engrave' ? mat + '-engrave' : mat + th + '-cut'; }
+  function nameOf(k){ for(var i = 0; i < COMBOS.length; i++) if(keyOf(COMBOS[i][0], COMBOS[i][1], COMBOS[i][2]) === k) return COMBOS[i][3]; return k; }
+  var log = [], notes = {}, last = null, lastCut = null;
+  try{ var sv = JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null'); if(sv){ log = sv.log || []; notes = sv.notes || {}; } }catch(e){}
+  function save(){ var done = COMBOS.every(function(c){ return notes[keyOf(c[0], c[1], c[2])]; });
+    try{ localStorage.setItem('kerf_wb_lab', JSON.stringify({ log:log, notes:notes, done:done, n:Object.keys(notes).length })); }catch(e){}
+    try{ parent.postMessage({ kerfWb:'lab', n:Object.keys(notes).length, done:done }, '*'); }catch(e){} }
+  var $ = function(id){ return document.getElementById(id); };
+  function curKey(){ return keyOf(S.mat, S.th, S.mode); }
+  function okRange(){ var r = K.OK[S.mat][S.mode], k = S.mode === 'cut' ? S.th / (S.mat === 'wood' ? 3 : 5) : 1; return [r[0] * k, r[1] * k]; }
+
+  $('mats').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if(!b || B.running) return; S.mat = b.dataset.m; S.th = +b.dataset.t; B.clear(); B.setMaterial(S.mat); $('lift').hidden = true; $('res').hidden = true; if(H()){ H().clear(); H().attach(B, S.mat, S.th); } sync(); });
+  function seg(id, key, cb){ $(id).addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b || b.disabled || B.running) return; S[key] = b.dataset.v; if(cb) cb(); sync(); }); }
+  seg('segMode', 'mode', function(){ var r = RANGE[S.mode], sp = $('sp'); sp.min = r.min; sp.max = r.max; sp.step = r.step; sp.value = r.def; if(S.mode === 'cut') S.pen = 'vec'; });
+  seg('segPen', 'pen');
+  function sync(){
+    Array.prototype.forEach.call($('mats').querySelectorAll('.chip'), function(b){ b.setAttribute('aria-pressed', String(b.dataset.m === S.mat && +b.dataset.t === S.th)); });
+    [['segMode','mode'],['segPen','pen']].forEach(function(a){ Array.prototype.forEach.call($(a[0]).querySelectorAll('button'), function(b){ b.setAttribute('aria-pressed', String(b.dataset.v === S[a[1]])); }); });
+    $('segPen').querySelector('[data-v="ras"]').disabled = S.mode === 'cut';
+    B.pen.kind = S.pen; B.pen.layer = S.mode === 'cut' ? 'B' : 'A';
+    $('pwO').textContent = $('pw').value + ' %'; $('spO').textContent = $('sp').value + ' mm/s';
+    chart(); concl();
+  }
+  $('pw').addEventListener('input', sync); $('sp').addEventListener('input', sync);
+
+  function goals(){
+    $('goals').innerHTML = COMBOS.map(function(c){ var k = keyOf(c[0], c[1], c[2]), n = notes[k];
+      return '<div class="goal' + (n ? ' done' : '') + '"><b>' + c[3] + '</b><span>' + (n ? '✓ 速度 ' + n.s + '：' + n.a + '～' + n.b + '%' : '寫下結論') + '</span></div>'; }).join('');
+    $('allDone').hidden = !COMBOS.every(function(c){ return notes[keyOf(c[0], c[1], c[2])]; });
+  }
+  function renderLog(){
+    if(!log.length){ $('log').innerHTML = '<tr><td colspan="7" class="empty">在板子上畫，按「執行」開始。</td></tr>'; return; }
+    $('log').innerHTML = log.slice().reverse().map(function(r, i){
+      return '<tr><td class="n">' + (log.length - i) + '</td><td>' + (r.mat === 'wood' ? '木板 ' : '壓克力 ') + (r.th || '') + 'mm</td><td>' + (r.mode === 'cut' ? '切割' : '刻印') + '</td><td>' + (r.pen === 'ras' ? 'JPG／PNG' : 'SVG') + '</td><td class="n">' + r.pw + ' %</td><td class="n">' + r.sp + ' mm/s</td><td><span class="tag ' + r.cls + '">' + K.label(r.mat, r.mode, r.cls) + '</span></td></tr>';
+    }).join('');
+  }
+
+  /* 功率 × 速度散布圖：只畫目前這組板材＋模式的嘗試 */
+  function chart(){
+    var k = curKey(), rg = RANGE[S.mode], W = 420, H = 260, L = 40, R = 12, T = 12, Bm = 30, pw = W - L - R, ph = H - T - Bm;
+    var X = function(s){ return L + (s - rg.min) / (rg.max - rg.min) * pw; }, Y = function(p){ return T + (1 - p / 100) * ph; };
+    var pts = log.filter(function(r){ return keyOf(r.mat, r.th || (r.mat === 'wood' ? 3 : 5), r.mode) === k; });
+    var g = '';
+    [0, 25, 50, 75, 100].forEach(function(p){ g += '<line class="gd" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(p) + '" y2="' + Y(p) + '"/><text x="' + (L - 6) + '" y="' + (Y(p) + 4) + '" text-anchor="end">' + p + '</text>'; });
+    var ticks = S.mode === 'cut' ? [2, 10, 20, 30, 40] : [20, 100, 200, 300, 400];
+    ticks.forEach(function(s){ g += '<text x="' + X(s) + '" y="' + (H - 10) + '" text-anchor="middle">' + s + '</text>'; });
+    if(notes[k]){ var r = okRange(), poly = [];
+      for(var s = rg.min; s <= rg.max; s += (rg.max - rg.min) / 40) poly.push([X(s), Y(Math.min(100, r[0] * s * 100 / 100))]);
+      for(s = rg.max; s >= rg.min; s -= (rg.max - rg.min) / 40) poly.push([X(s), Y(Math.min(100, r[1] * s))]);
+      g += '<polygon points="' + poly.map(function(p){ return p.join(','); }).join(' ') + '" fill="rgba(35,134,90,.22)" stroke="rgba(35,134,90,.6)"/>';
+      var n = notes[k]; g += '<line x1="' + X(n.s) + '" x2="' + X(n.s) + '" y1="' + Y(n.a) + '" y2="' + Y(n.b) + '" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>'; }
+    pts.forEach(function(p){ var c = p.cls === 'ok' ? 'var(--green)' : (p.cls === 'low' ? 'var(--blue)' : 'var(--orange)'); g += '<circle cx="' + X(p.sp) + '" cy="' + Y(p.pw) + '" r="6" fill="' + c + '" stroke="var(--card)" stroke-width="2"/>'; });
+    g += '<circle cx="' + X(+$('sp').value) + '" cy="' + Y(+$('pw').value) + '" r="7" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 3"/>';
+    g += '<line class="ax" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (T + ph) + '"/><line class="ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '"/>';
+    g += '<text x="' + (W - R) + '" y="' + (T + ph - 6) + '" text-anchor="end">速度 mm/s →</text><text x="' + (L + 6) + '" y="' + (T + 12) + '">↑ 功率 %</text>';
+    $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="功率與速度的嘗試分布">' + g + '</svg>';
+    $('chT').textContent = nameOf(k) + '：功率 × 速度（' + pts.length + ' 次）';
+  }
+
+  /* 結論：自己湊出合理區間 */
+  function concl(){
+    var k = curKey(), n = notes[k];
+    $('cT').textContent = '寫下結論：' + nameOf(k);
+    if(n){ $('cS').value = n.s; $('cMin').value = n.a; $('cMax').value = n.b; }
+    else if(document.activeElement && document.activeElement.closest && document.activeElement.closest('.cf')){}
+    else { $('cS').value = $('sp').value; $('cMin').value = ''; $('cMax').value = ''; }
+    $('cFb').hidden = true;
+  }
+  $('cGo').addEventListener('click', function(){
+    var k = curKey(), s = +$('cS').value, a = +$('cMin').value, b = +$('cMax').value, fb = $('cFb');
+    function say(t, ok){ fb.hidden = false; fb.className = 'fb ' + (ok ? 'y' : 'n'); fb.textContent = t; }
+    var pts = log.filter(function(r){ return keyOf(r.mat, r.th || (r.mat === 'wood' ? 3 : 5), r.mode) === k; });
+    if(pts.length < 3 || !pts.some(function(p){ return p.cls === 'ok'; })){ say('先試切至少 3 次，其中一次要剛好', false); return; }
+    var rg = RANGE[S.mode];
+    if(!(s >= rg.min && s <= rg.max) || !(a > 0) || !(b > 0) || a > b){ say('速度和功率範圍填完整', false); return; }
+    var r = okRange(), lo = r[0] * s, hi = r[1] * s;
+    if(lo > 100){ say('這個速度下，功率開到 100% 也不夠，選慢一點的速度', false); return; }
+    hi = Math.min(100, hi);
+    var tol = Math.max(3, (hi - lo) * 0.2), cover = (Math.min(b, hi) - Math.max(a, lo)) / (hi - lo);
+    if(a < lo - tol && b > hi + tol){ say('範圍太寬：兩端都會切不好', false); return; }
+    if(a < lo - tol){ say('最低功率太低：那裡會' + (S.mode === 'cut' ? '沒切透' : '太淺'), false); return; }
+    if(b > hi + tol){ say('最高功率太高：那裡會' + (S.mode === 'cut' ? '太焦' : '太深'), false); return; }
+    if(cover < 0.5){ say('範圍太窄：再多試幾個功率，找出邊界', false); return; }
+    notes[k] = { s:s, a:a, b:b, lo:Math.round(lo), hi:Math.round(hi) }; save(); goals(); chart();
+    say('✓ 合理。這組的實際區間是 ' + Math.round(lo) + '～' + Math.round(hi) + '%（速度 ' + s + ' mm/s）', true);
+  });
+
+  $('go').addEventListener('click', function(){
+    if(B.running) return;
+    var layer = S.mode === 'cut' ? 'B' : 'A';
+    if(!B.pending(layer).length){ $('screen').textContent = 'NO PATH'; setTimeout(function(){ if(!B.running) $('screen').textContent = 'READY'; }, 1400); return; }
+    var pw = +$('pw').value, sp = +$('sp').value, c = K.classify(S.mat, S.mode, pw, sp, 1, S.th);
+    var cutStrokes = B.pending('B').slice();
+    $('go').disabled = $('fresh').disabled = true; $('lift').hidden = true; $('res').hidden = true;
+    var go = function(){ B.run([{ layer:layer, mode:S.mode, cls:c.cls, speed:sp }], function(f){ $('screen').textContent = 'RUN ' + Math.round(f * 100) + '%'; }, function(){
+      $('screen').textContent = 'DONE'; $('go').disabled = $('fresh').disabled = false;
+      var rec = { mat:S.mat, th:S.th, mode:S.mode, pen:B.pen.kind, pw:pw, sp:sp, cls:c.cls }; log.push(rec);
+      save(); renderLog(); showRes(rec); chart();
+      var can = S.mode === 'cut' && cutStrokes.some(function(s){ return B.isClosed(s); });
+      if(can){ lastCut = { strokes:cutStrokes, cls:c.cls }; $('lift').hidden = false; }
+      if(H()) H().end({ lift:can ? doLift : null, why:S.mode === 'cut' ? '拿不起來：沒有封閉的切割圖形，線條要頭尾相接才切得出一塊' : '這次是刻印：只在表面留下圖案，不會切下來，沒有東西可以拿起來' });
+    }); };
+    if(H()){ H().attach(B, S.mat, S.th); H().start(go, { title:S.mode === 'cut' ? '切割' : '刻印', sub:'加工中', rows:[['材質', S.mat === 'wood' ? '木板' : '壓克力'], ['厚度', S.th + ' mm'], ['功率', pw + '%'], ['速度', sp + ' mm/s']] }); } else go();
+  });
+  function doLift(){
+    if(!lastCut) return;
+    var lc = lastCut; lastCut = null; $('lift').hidden = true;
+    if(H()) H().lift(lc.strokes.filter(function(s){ return B.isClosed(s); }).map(function(s){ return { pts:s.pts, cls:lc.cls }; }));
+    var n = B.lift(lc.strokes, lc.cls); $('screen').textContent = n ? 'PIECE OUT' : 'STUCK';
+  }
+  $('lift').addEventListener('click', doLift);
+  $('fresh').addEventListener('click', function(){ if(B.running) return; B.clear(); if(H()) H().clear(); $('lift').hidden = true; $('res').hidden = true; $('screen').textContent = 'READY'; });
+
+  function showRes(r){
+    last = r; var p = $('resPill'); p.className = 'pill ' + r.cls; p.textContent = (r.mode === 'cut' ? '切割・' : '刻印・') + K.label(r.mat, r.mode, r.cls);
+    $('resMeta').textContent = (r.mat === 'wood' ? '木板 ' : '壓克力 ') + r.th + 'mm · 功率 ' + r.pw + '% · 速度 ' + r.sp + ' mm/s';
+    $('res').hidden = false;
+  }
+  $('resVid').addEventListener('click', function(){
+    if(!last) return; var v = VID[last.mat][last.mode], t = v[1][last.cls];
+    var vid = $('vid'); $('vT').textContent = '實拍：' + (last.mat === 'wood' ? '木板' : '壓克力') + (last.mode === 'cut' ? '・切割' : '・刻印');
+    vid.src = VB + v[0]; vid.addEventListener('loadedmetadata', function(){ try{ vid.currentTime = t; }catch(e){} var pr = vid.play(); if(pr && pr.catch) pr.catch(function(){}); }, { once:true });
+    $('vmod').hidden = false;
+  });
+  $('vX').addEventListener('click', function(){ $('vid').pause(); $('vmod').hidden = true; });
+
+  B.strokes.push({ layer:'A', kind:'vec', pts:(function(){ var a = [], cx = 300, cy = 300; for(var i = 0; i <= 120; i++){ var t = i / 120 * Math.PI * 2; var r = 110 + 28 * Math.sin(t * 5); a.push({ x:cx + Math.cos(t) * r, y:cy + Math.sin(t) * r }); } return a; })(), done:false });
+  B.redrawSketch();
+  sync(); goals(); renderLog(); save();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light" style="color-scheme:light">
+<head>
+<script src="../i18n.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>白板實作任務</title>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: 任務卡（開場）→ 工作區：左板子＋機台螢幕；右：板材、圖層（自己加、自己選動作）、圖形庫（拖到板子上）、機台操作；做完 → 任務報告。任務中不給提示。 */
+:root{
+  --paper:#FAF6EC; --ink:#1F1D1A; --dim:#6E675B; --line:#1F1D1A; --card:#FFFDF6; --soft:#F1EADB;
+  --ok:#23865A; --ok-s:#DDF1E6; --bad:#C8322B; --bad-s:#FBE0DD; --hl:#F7D84A;
+  --blue:#2463D9; --green:#23865A; --green-s:#DDF1E6; --orange:#D2602A; --orange-s:#FBE3D5;
+  --f:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+/* 12/1：拿掉深色模式；平板開深色模式時，實驗室板材和介面維持原本的淺色 */
+:root,:root[data-theme]{color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f);font-size:15px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
+.wrap{max-width:1220px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top .u{font-family:var(--mono);font-size:.78rem;font-weight:700;color:var(--dim);letter-spacing:.06em}
+.top h1{margin:0;font-size:clamp(1.15rem,3vw,1.5rem);font-weight:900;background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 4px}
+.taskline{font-size:.92rem;font-weight:700;color:var(--dim);flex-basis:100%}
+.sheets{margin-left:auto;display:flex;gap:6px;align-items:center;font-weight:900;font-size:.85rem;color:var(--dim)}
+.sheet{width:22px;height:16px;border:2px solid var(--line);border-radius:3px;background:#D9B47E}
+.sheet.used{background:transparent;opacity:.35}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}
+@media (max-width:900px){.main{grid-template-columns:1fr}}
+.bd{position:relative;width:100%;aspect-ratio:3/2;max-width:100%;border:3px solid var(--line);border-radius:14px;box-shadow:6px 6px 0 var(--line);overflow:hidden;background:#C9A26B}
+.bd canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bd .c-ov{touch-action:none;cursor:crosshair}
+.stagewrap{position:relative;min-width:0}
+.lid{position:absolute;inset:0;border-radius:6px;background:linear-gradient(135deg,rgba(255,140,40,.26),rgba(255,120,30,.12));border:3px solid rgba(160,80,10,.55);pointer-events:none;transition:opacity .25s}
+.lid.open{opacity:0}
+.screen{position:absolute;left:10px;top:10px;font:700 .76rem/1 var(--mono);background:rgba(31,29,26,.82);color:#9FF0B5;padding:7px 10px;border-radius:8px;pointer-events:none}
+.screen.err{color:#FF9A8F}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.box{border:3px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;box-shadow:4px 4px 0 var(--line);display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:.78rem;font-weight:900;color:var(--dim);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.chip{border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:700 .85rem var(--f);padding:7px 6px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.chip:disabled{opacity:.4;cursor:not-allowed}
+.layer{border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:var(--card);border-left-width:8px}
+.layer[aria-current="true"]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--line)}
+.layer:not([aria-current="true"]) .sl{display:none}
+.layer:not([aria-current="true"]){opacity:.85}
+.lpal{display:flex;flex-direction:column;gap:8px;margin-top:4px;padding-top:8px;border-top:2px dashed rgba(31,29,26,.25);cursor:default}
+.lpal-h{font-size:.76rem;font-weight:800;color:var(--dim)}
+.lpal .shapes{grid-template-columns:repeat(5,minmax(0,1fr))}
+.lh{display:flex;align-items:center;gap:6px}
+.lh b{flex:1;font-size:.92rem}
+.act{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.act button{border:0;background:transparent;color:var(--ink);font:700 .78rem var(--f);padding:3px 10px;cursor:pointer}
+.act button+button{border-left:2px solid var(--line)}
+.act button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.mv{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;width:26px;height:24px;font:900 .78rem var(--f);cursor:pointer;padding:0}
+.sl{display:grid;grid-template-columns:2.6em 1fr 5em;align-items:center;gap:6px;font-size:.82rem}
+.sl output{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+input[type=range]{width:100%;accent-color:var(--ink)}
+/* 12/1：漸層畫在滑桿本身，不畫在軌道上（iPad Safari 的軌道吃不到 --trk，漸層會不見） */
+input[type=range].cg{-webkit-appearance:none;appearance:none;height:22px;background-image:var(--trk);background-size:100% 9px;background-position:center;background-repeat:no-repeat;border-radius:5px}
+input[type=range].cg::-webkit-slider-runnable-track{height:8px;background:transparent;border:0}
+input[type=range].cg::-moz-range-track{height:8px;background:transparent;border:0}
+input[type=range].cg::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--card);border:3px solid var(--ink);margin-top:-6.5px}
+input[type=range].cg::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--ink)}
+.addl{border:2px dashed var(--line);border-radius:12px;background:transparent;color:var(--ink);font:900 .88rem var(--f);padding:8px;cursor:pointer}
+.shapes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.shp{aspect-ratio:1;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:grab;touch-action:none;padding:0}
+.shp[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.shp svg{width:70%;height:70%}
+.pens{display:flex;gap:6px;flex-wrap:wrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1 1 auto;padding:11px 14px;border:3px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:900 .98rem var(--f);cursor:pointer;box-shadow:3px 3px 0 var(--line)}
+.btn.pri{background:var(--hl);color:#1F1D1A}
+.btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn:focus-visible,.chip:focus-visible,.shp:focus-visible,.mv:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+.ghost{position:fixed;width:54px;height:54px;pointer-events:none;z-index:30;opacity:.85;transform:translate(-50%,-50%);color:var(--ink)}
+.ov{position:fixed;inset:0;background:rgba(15,14,12,.6);display:grid;place-items:center;z-index:20;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.card{width:min(620px,100%);background:var(--card);border:3px solid var(--line);border-radius:16px;box-shadow:8px 8px 0 var(--line);padding:22px;display:flex;flex-direction:column;gap:14px}
+.card h2{margin:0;font-size:1.35rem;font-weight:900}
+.tasks{display:flex;flex-direction:column;gap:8px}
+.tk{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.tk[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 0 0 2px var(--line)}
+.tk .no{font-family:var(--mono);font-weight:700;color:var(--dim);grid-row:span 2}
+.tk b{font-size:1rem}
+.tk span{font-size:.88rem;color:var(--dim);font-weight:700}
+.tk.done b::after{content:" ✓";color:var(--ok)}
+.rules{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px}
+.verdict{font-size:1.15rem;font-weight:900;padding:10px 14px;border-radius:12px;border:2px solid var(--line)}
+.verdict.pass{background:var(--ok-s);color:var(--ok);border-color:var(--ok)}
+.verdict.fail{background:var(--bad-s);color:var(--bad);border-color:var(--bad)}
+.chk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.chk li{display:grid;grid-template-columns:1.6em 1fr;gap:6px;align-items:start}
+.chk .y{color:var(--ok);font-weight:900}.chk .n{color:var(--bad);font-weight:900}
+.chk small{display:block;color:var(--dim);font-size:.82rem}
+.tl{font-family:var(--mono);font-size:.8rem;color:var(--dim);margin:0;padding:0;list-style:none;max-height:200px;overflow:auto}
+h3{margin:4px 0 0;font-size:1rem}
+.att{display:flex;gap:6px;flex-wrap:wrap}
+.att span{font-size:.8rem;font-weight:700;border:2px solid var(--line);border-radius:999px;padding:3px 10px}
+
+/* 俯視的雷切機：機身、導軌、觸控螢幕，跟 3D 機台同一套顏色 */
+.mach{position:relative;background:linear-gradient(180deg,#3B3B40,#222226);border:3px solid #0E0E10;border-radius:22px;padding:6.5% 10.5% 5% 5%;box-shadow:0 8px 0 #0E0E10,0 16px 28px rgba(0,0,0,.25)}
+.mach .bd{border:3px solid #0E0E10;border-radius:6px;box-shadow:inset 0 0 0 2px #56565c;background:#1d1c1a}
+.mach .rail{position:absolute;top:5.5%;bottom:4%;width:1.4%;border-radius:4px;background:linear-gradient(90deg,#8E949B,#EEF0F2 45%,#7D8288);box-shadow:0 0 0 1.5px #0E0E10}
+.mach .rail.l{left:2.4%}.mach .rail.r{right:8.6%}
+.mach .side{position:absolute;right:1.6%;top:18%;width:5.2%;display:flex;flex-direction:column;align-items:center;gap:14px}
+.mach .lcd{width:100%;aspect-ratio:.62;border-radius:6px;background:linear-gradient(160deg,#5A8FD6,#2D5FAE);border:2px solid #0E0E10;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.mach .io{width:78%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFE27A,#E8B514 70%);border:2px solid #0E0E10}
+.mach .screen{position:absolute;left:5%;top:1.6%;font:700 .74rem/1 var(--mono);background:#16324F;color:#9FE3FF;padding:6px 10px;border-radius:6px;border:2px solid #0E0E10;pointer-events:none;letter-spacing:.04em}
+.mach .screen.err{color:#FFB0A6;background:#4A1712}
+.mach .brand{position:absolute;right:11%;top:2.2%;font:900 .7rem/1 var(--mono);color:#8D8D93;letter-spacing:.18em}
+.stagewrap{position:relative;min-width:0}
+/* 選好的任務卡固定在面板最上面，往下捲也看得到 */
+body.embed .top{display:flex;position:sticky;top:0;z-index:8;margin:-12px -14px 12px;padding:10px 14px 10px;background:var(--card);border-bottom:2.5px solid var(--line);box-shadow:0 6px 10px -8px rgba(0,0,0,.35);gap:4px 12px}
+body.embed .top .u{display:none}
+body.dock.embed .top{padding-right:58px}
+body.embed .top h1{font-size:1.05rem}
+body.embed .top .taskline{font-size:.88rem;color:var(--ink);font-weight:600;line-height:1.5}
+body.embed:not(.has-task) .top{display:none}
+body.embed{padding-block:12px 28px}
+.orbit{position:absolute;right:12%;bottom:-2px;transform:translateY(50%);z-index:3;border:3px solid #0E0E10;border-radius:999px;background:var(--hl);color:#1F1D1A;font:900 .88rem var(--f);padding:7px 14px;cursor:pointer;box-shadow:3px 3px 0 #0E0E10}
+/* dock：放在 3D 機台旁邊的面板，只管互動；機台外框、雷射頭都交給 3D */
+body.dock{padding:12px 14px 28px}
+body.dock .mach{background:none;border:0;box-shadow:none;padding:0;border-radius:0}
+body.dock .mach .rail,body.dock .mach .side,body.dock .mach .screen,body.dock .mach .brand{display:none}
+body.dock .mach .bd{border:3px solid var(--line);border-radius:12px;box-shadow:4px 4px 0 var(--line)}
+body.dock .main{grid-template-columns:1fr;gap:12px}
+body.dock .goals{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dock .low2{grid-template-columns:1fr}
+body.dock .orbit{position:fixed;right:12px;top:10px;bottom:auto;transform:none;padding:4px 12px;z-index:9}
+/* ---- 單元三：自由試切（lab=1）用到的區塊 ---- */
+.okc{margin-left:auto;font:900 .9rem var(--f);border:2px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--card)}
+.okc.full{background:var(--green-s);color:var(--green);border-color:var(--green)}
+.fbk{font-size:.86rem;font-weight:800;line-height:1.5;padding:8px 10px;border-radius:10px;background:var(--orange-s);color:#8A3A12;border:2px solid var(--orange)}
+.res .pill{align-self:flex-start;font-weight:900;padding:5px 12px;border-radius:999px;border:2px solid var(--line);font-size:.86rem}
+.pill.low{background:var(--blue);color:#fff}.pill.ok{background:var(--green);color:#fff}.pill.high{background:var(--orange);color:#fff}
+.res .meta{font-family:var(--mono);font-size:.8rem;color:var(--dim)}
+.res .rrow{display:flex;flex-direction:column;gap:4px;padding-bottom:6px;border-bottom:1.5px dashed var(--soft)}
+.res .tipx{font-size:.84rem;font-weight:700;line-height:1.5}
+.goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.goal{border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);display:flex;flex-direction:column;gap:3px}
+.goal b{font-size:.86rem}.goal span{font-size:.76rem;color:var(--dim);font-weight:700}
+.goal.done{background:var(--green-s);border-color:var(--green)}.goal.done span{color:var(--green)}
+.logwrap{overflow-x:auto;border:2px solid var(--line);border-radius:12px;background:var(--card)}
+.logwrap table{border-collapse:collapse;width:100%;min-width:480px;font-size:.84rem}
+.logwrap th,.logwrap td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--soft)}
+.logwrap th{font-size:.74rem;color:var(--dim);font-weight:900}
+.logwrap td.n{font-family:var(--mono)}
+.tag{display:inline-block;font-weight:900;font-size:.76rem;padding:2px 8px;border-radius:999px;color:#fff}
+.tag.low{background:var(--blue)}.tag.ok{background:var(--green)}.tag.high{background:var(--orange)}
+.empty{color:var(--dim);padding:12px;font-size:.86rem}
+.vmod{position:fixed;inset:0;background:rgba(10,10,10,.72);display:grid;place-items:center;z-index:25;padding:16px}
+.vmod .in{width:min(860px,100%);background:var(--card);border:3px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.vmod video{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;display:block}
+.vwrap{position:relative}.vsub{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);max-width:90%;background:rgba(0,0,0,.72);color:#fff;font-weight:700;font-size:1rem;line-height:1.45;padding:4px 12px;border-radius:6px;text-align:center;pointer-events:none;white-space:pre-line}
+.vmod .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:900}
+.chart svg{width:100%;height:auto;max-height:340px;display:block}
+.chart text{fill:var(--dim);font:700 11px var(--mono)}
+.chart .ax{stroke:var(--ink);stroke-width:1.5}.chart .gd{stroke:var(--soft);stroke-width:1}
+.cf{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700}
+.cf input{width:4.6em;padding:6px 8px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:700 .95rem var(--mono)}
+.fb{font-weight:900;padding:8px 12px;border-radius:10px;border:2px solid var(--line)}
+.fb.y{background:var(--green-s);color:var(--green);border-color:var(--green)}
+.fb.n{background:var(--orange-s);color:var(--orange);border-color:var(--orange)}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:.76rem;font-weight:700;color:var(--dim)}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.unitdone{background:var(--green-s);color:var(--green);border:3px solid var(--green);border-radius:14px;padding:10px 14px;font-weight:900}
+.labx{display:flex;flex-direction:column;gap:12px}
+.labx h2{margin:4px 0 0;font-size:1rem;font-weight:900}
+.cnote{margin:0;font-size:.8rem;line-height:1.5;color:var(--dim)}
+.tk .tl3{grid-column:2;display:grid;grid-template-columns:3.2em 1fr;gap:2px 8px;font-size:.86rem}
+.tk .tl3 i{font-style:normal;color:var(--dim);font-weight:900}
+.tk .tl3 em{font-style:normal;font-weight:700;color:var(--ink)}
+
+.side .box.acc:not(.open){display:none!important}
+.side .box.acc>.lbl{display:none}
+.side .box.acc{min-height:0}
+.wstabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.wstab{font:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 7px;border:2.5px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;color:var(--ink);min-width:0}
+.wstab .n{font-weight:900;font-size:.95rem;white-space:nowrap}
+.wstab .s{font-size:.7rem;color:var(--dim);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wstab[aria-selected="true"]{background:var(--ink);color:var(--paper);box-shadow:3px 3px 0 var(--hl)}
+.wstab[aria-selected="true"] .s{color:var(--paper);opacity:.8}
+.wshint{font-size:.8rem;font-weight:700;color:var(--dim);margin:-2px 0 0}
+.side .box.acc.open{padding:16px 16px 18px;gap:14px}
+.side .box.acc.open .chip,.side .box.acc.open .btn{font-size:.95rem}
+.accnx{align-self:flex-start;font:inherit;font-weight:900;font-size:.82rem;border:2px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--card);box-shadow:2px 2px 0 var(--line);cursor:pointer;color:var(--ink)}
+.labfold{font:inherit;font-weight:900;font-size:.95rem;display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:2px solid var(--line);border-radius:14px;background:var(--card);padding:12px 16px;cursor:pointer;color:var(--ink)}
+.labfold .sum{margin-left:auto;font-size:.8rem;color:var(--dim)}
+.labfold::after{content:"▾ 展開";font-size:.78rem;text-decoration:underline}
+.labfold[aria-expanded="true"]::after{content:"▴ 收起"}
+
+.pvhint{margin:0;font-size:.82rem;font-weight:700;color:var(--dim);line-height:1.5}
+.pip{border:2.5px solid var(--line);border-radius:10px;overflow:hidden;background:#111}
+.pip-h{display:flex;justify-content:space-between;font:700 .72rem var(--mono,monospace);color:#fff;background:#1F1D1A;padding:4px 8px;letter-spacing:.06em}
+.pip canvas{display:block;width:100%;height:auto;background:#2a2926}
+#pvB.done{background:var(--ok-s);border-color:var(--ok);color:var(--ok)}
+
+.tkv{grid-template-columns:150px 1fr;align-items:center;gap:10px 14px}
+.tkv .tart{width:150px;height:auto;background:#FBF6EA;border-radius:10px;border:1.5px solid rgba(31,29,26,.15)}
+.tkm{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.tkv .no{grid-row:auto}
+.tkm b{color:var(--ink);font-size:1.05rem}
+.tart .cutl,.tleg .cutl{fill:none;stroke:#D2392B;stroke-width:3;stroke-dasharray:7 5;stroke-linejoin:round}
+.tart .cutl.hole{stroke-width:3;stroke-dasharray:5 3}
+.tart .engf,.tleg .engf{fill:#2F6FE0;stroke:#1F1D1A;stroke-width:1}
+.tmat{display:flex;align-items:center;gap:4px}
+.tmat svg{width:84px;height:auto}
+.tmat text{font:700 11px var(--mono,monospace);fill:var(--ink)}
+.tmat em{font-style:normal;font-weight:900;font-size:.9rem;color:var(--ink)}
+.tleg{display:flex;align-items:center;gap:14px;font-size:.82rem;font-weight:800;color:var(--dim);margin:-4px 0 8px}
+.tleg span{display:flex;align-items:center;gap:6px}.tleg svg{width:32px;height:12px}.tleg span:nth-child(2) svg{width:14px;height:14px}
+.tdv{display:flex;align-items:center;gap:12px}.tdv .tart{width:110px;height:auto}.tdv .tmat svg{width:70px}
+@media (max-width:560px){.tkv{grid-template-columns:110px 1fr}.tkv .tart{width:110px}}
+.pwwarn{font-size:.78rem;font-weight:800;color:var(--bad);background:var(--bad-s);border-radius:8px;padding:4px 8px}
+.ctab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.crow{display:grid;grid-template-columns:22px 1fr auto;grid-template-rows:auto auto;gap:0 8px;align-items:center;padding:7px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);font-size:.84rem}
+.crow b{font-weight:900}
+.crow .cmk{grid-row:1 / span 2;width:20px;height:20px;border-radius:5px;border:2px solid var(--line);display:grid;place-items:center;font-weight:900;color:#fff;font-size:.75rem}
+.crow.ok .cmk{background:var(--ok);border-color:var(--ok)}
+.crow.ok{background:var(--ok-s)}
+.crow .cn{font-family:var(--mono);font-weight:700;color:var(--dim);font-size:.78rem}
+.crow .cbar{grid-column:2 / span 2;display:flex;align-items:center;gap:3px}.crow .cbar i{width:14px;height:6px;border-radius:3px;background:var(--soft);border:1px solid var(--line)}.crow .cbar i.on{background:var(--ok)}.crow .cbar em{font-style:normal;font-size:.72rem;font-weight:800;color:var(--dim);margin-left:6px}
+.crow{grid-template-rows:auto auto auto}
+.crow .cnt{grid-column:2 / span 2;font-size:.74rem;color:var(--dim);font-weight:700}
+.crow .cnt.on{color:var(--ok)}
+.crow.cur{box-shadow:inset 0 0 0 2px var(--hl);border-color:var(--line)}
+#comboT:not(.ct-all) .crow:not(.cur){display:none}
+#comboT:not(.ct-all) .ctab{grid-template-columns:1fr}
+.crow{cursor:pointer}.crow:hover{border-color:var(--ink);background:#FFF6CF}
+.ct-tog{align-self:flex-start;font:inherit;font-size:.78rem;font-weight:800;background:none;border:0;padding:2px 0;color:var(--ink);text-decoration:underline;cursor:pointer}
+@media (max-width:560px){.ctab{grid-template-columns:1fr}}
+.box.nudge{animation:nudgeP 1.2s ease-in-out 4;border-color:var(--hl)}
+@keyframes nudgeP{50%{box-shadow:0 0 0 6px rgba(247,216,74,.7),4px 4px 0 var(--line)}}
+.nudge-tip{background:#FFF6CF;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.85rem;font-weight:700;line-height:1.55}
+.nudge-tip b{display:block}.nudge-tip span{display:block;font-size:.75rem;color:var(--dim)}
+.box.nudge #cGo{animation:nudgeB .8s ease-in-out 6}
+@keyframes nudgeB{50%{transform:translateY(-3px)}}
+#goals{display:none!important}   /* 結論狀態已經在「試切進度」表裡，六張卡不再重複 */
+.lr{cursor:pointer}.lr:hover td{background:#FFF6CF}.lr.open td{background:#FFF6CF}
+.ld td{background:#FBF6EA;font-size:.85rem;line-height:1.6;padding:8px 12px}
+.lv{font:inherit;font-size:.72rem;font-weight:800;border:1.5px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--card);cursor:pointer;margin-left:4px;color:var(--ink)}
+.lv:hover{background:var(--hl)}
+.lpal.locked .shapes,.lpal.locked .pens{opacity:.35;pointer-events:none;filter:grayscale(1)}
+.lpal-need{display:block;color:var(--ink);background:#FFF6CF;border:2px solid var(--line);border-radius:8px;padding:6px 8px;font-size:.8rem}
+.layer.need-act .act{animation:actPulse 1.2s ease-in-out infinite;border-radius:999px}
+@keyframes actPulse{50%{box-shadow:0 0 0 4px rgba(247,216,74,.9)}}
+.mynote{margin:4px 0 2px;padding:5px 8px;border-radius:8px;background:#fff6d6;border:1.5px dashed #d9b44a;font-size:.78rem;line-height:1.45}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <div class="top"><span class="u">UNIT 04 · 任務</span><h1 id="tTitle">工單</h1><span class="okc" id="okC" hidden></span>
+    <div class="sheets" aria-label="剩下的板材">板材 <span class="sheet" id="s0"></span><span class="sheet" id="s1"></span><span class="sheet" id="s2"></span></div>
+    <div class="taskline" id="tDesc"></div></div>
+
+  <div class="main">
+    <div class="stagewrap">
+      <div class="mach">
+        <div class="rail l"></div><div class="rail r"></div>
+        <div class="screen" id="screen">STANDBY</div><span class="brand">beamo</span>
+        <div style="position:relative"><div id="board"></div><div class="lid" id="lidV"></div></div>
+        <div class="side"><div class="lcd"></div><div class="io"></div></div>
+      </div>
+      <button type="button" class="orbit" id="orbitB" hidden>↺ 環視</button>
+    </div>
+
+    <div class="side">
+      <div class="box">
+        <div class="lbl">板材</div>
+        <div class="mats" id="mats">
+          <button type="button" class="chip" data-m="wood" data-t="3">木板 3mm</button><button type="button" class="chip" data-m="wood" data-t="5">木板 5mm</button>
+          <button type="button" class="chip" data-m="acrylic" data-t="3">壓克力 3mm</button><button type="button" class="chip" data-m="acrylic" data-t="5">壓克力 5mm</button>
+        </div>
+      </div>
+      <div class="box">
+        <div class="lbl">圖層<span>先點選一個圖層，再在它下面放圖形</span></div>
+        <div id="layers" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button type="button" class="addl" id="addL">＋ 新增圖層</button>
+      </div>
+      <div class="box">
+        <div class="lbl">圖形<span>拖到板子上，或點選後在板子上拉</span></div>
+        <div class="shapes" id="shapes"></div>
+        <div class="pens" id="pens">
+          <button type="button" class="chip" data-p="vec" aria-pressed="false">✎ SVG 手繪</button>
+          <button type="button" class="chip" data-p="ras" aria-pressed="false">▤ JPG／PNG</button>
+          <button type="button" class="chip" data-p="undo">復原</button>
+        </div>
+      </div>
+      <div class="box" id="notesBox">
+        <div class="lbl">我的參數筆記<span>單元三寫的結論</span></div>
+        <div id="notes" style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:700"></div>
+      </div>
+      <div class="box">
+        <div class="lbl">機台</div>
+        <div class="acts" hidden><button type="button" class="btn" id="lidB">掀開上蓋</button><button type="button" class="btn" id="focusB">放墊片對焦</button></div>
+        <p class="pvhint" id="pvHint">上蓋會自動開、關。送出前先做一次相機預覽，確認板材在機器裡的位置。</p>
+        <button type="button" class="btn" id="pvB">📷 相機預覽</button>
+        <div class="pip" id="pip" hidden><div class="pip-h"><span>相機畫面</span><span id="pipN"></span></div><canvas id="pipC"></canvas></div>
+        <button type="button" class="btn pri" id="sendB">送出</button>
+        <div class="fbk" id="fbk" hidden></div>
+        <div class="acts" id="after" hidden><button type="button" class="btn" id="takeB">取出作品</button></div>
+        <div class="acts" id="after2" hidden><button type="button" class="btn pri" id="submitB">交件</button><button type="button" class="btn" id="redoB">換新板子重做</button></div>
+      </div>
+      <div class="box res" id="res" hidden></div>
+    </div>
+  </div>
+
+  <div class="labx" id="labX" hidden>
+    <div class="unitdone" id="allDone" hidden>✓ 已經有一種組合切出 6 次剛好，可以進單元四。記得照圖表把剛好的數字寫進結論，單元四會用到。</div>
+    <div class="box" id="comboT"></div>
+    <div class="box">
+      <div class="lbl"><span id="chT">功率 × 速度</span></div>
+      <div class="chart" id="chart"></div>
+      <div class="lg"><span><i style="background:var(--blue)"></i>太淺／沒切透</span><span><i style="background:var(--green)"></i>剛好</span><span><i style="background:var(--orange)"></i>太深／太焦</span><span><i style="background:rgba(35,134,90,.25);border-radius:2px"></i>合理區間（寫對結論後出現）</span></div>
+    </div>
+    <div class="box">
+      <div class="lbl"><span id="cT">寫下結論</span></div>
+      <p class="cnote">木板、壓克力都寫下自己的結論；單元四正式實作時，會在「我的參數筆記」看到。</p>
+      <div class="cf"><span>速度</span><input type="number" id="cS" inputmode="numeric" aria-label="結論速度"><span>mm/s 時，功率</span><input type="number" id="cMin" inputmode="numeric" aria-label="最低功率"><span>%～</span><input type="number" id="cMax" inputmode="numeric" aria-label="最高功率"><span>% 剛好</span></div>
+      <button type="button" class="btn pri" id="cGo">送出結論</button>
+      <div class="fb" id="cFb" hidden></div>
+    </div>
+    <div class="goals" id="goals"></div>
+    <h2 id="logT">試切紀錄</h2>
+    <div class="logwrap"><table><thead><tr><th>#</th><th>板材</th><th>動作</th><th>功率</th><th>速度</th><th>預覽</th><th>結果</th></tr></thead><tbody id="log"></tbody></table></div>
+  </div>
+</div>
+
+<div class="vmod" id="vmod" hidden>
+  <div class="in">
+    <div class="hd"><span id="vT"></span><button type="button" class="btn" id="vX" style="flex:0 0 auto">關閉</button></div>
+    <div class="vwrap"><video id="vid" controls playsinline preload="metadata"></video><div class="vsub" id="vsub" hidden></div></div>
+  </div>
+</div>
+
+<div class="ov" id="brief">
+  <div class="card">
+    <h2>選一張任務卡</h2>
+    <div class="tleg"><span><svg viewBox="0 0 40 12"><path d="M2 6 H38" class="cutl"/></svg>切割</span><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" class="engf"/></svg>刻印</span><button type="button" class="btn" id="rerollB" style="flex:0 0 auto;margin-left:auto;padding:6px 12px;font-size:.82rem">↻ 換一批</button></div>
+    <div class="tasks" id="tasks"></div>
+    <div class="acts"><button type="button" class="btn pri" id="startB">開始任務</button></div>
+  </div>
+</div>
+<div class="ov" id="report" hidden><div class="card" id="repIn"></div></div>
+
+<script>
+/* 收起面板（display:none）時 iframe 的動畫會停；改用外層頁面的 requestAnimationFrame，加工才會繼續跑 */
+if(/[?&]dock=1/.test(location.search) && window.parent !== window){ try{ var _pr = window.parent.requestAnimationFrame.bind(window.parent); window.requestAnimationFrame = function(cb){ return _pr(cb); }; }catch(e){} }
+if(/[?&]dock=1/.test(location.search)){ document.body.classList.add('dock'); document.getElementById('orbitB').textContent = '✕'; }
+if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); document.getElementById('orbitB').hidden = false;
+  document.getElementById('orbitB').addEventListener('click', function(){ try{ parent.postMessage({ kerfWb:'orbit' }, '*'); }catch(e){} }); }
+</script>
+<script src="engine.js"></script>
+<script>
+(function(){
+  var K = window.Kerf, B = new K.Board(document.getElementById('board')), $ = function(id){ return document.getElementById(id); };
+  B.boxShapes = true; B.enabled = false; B.editShapes = true;
+  var LAB = /[?&]lab=1/.test(location.search);   // 單元三：自由試切（同一套面板，不限板材、有提示、可寫結論）
+  var VB = '../v/';
+  var DOCK = /[?&]dock=1/.test(location.search); if(DOCK) B.noHead = true; window.KERF_BOARD = B;
+  function H(){ return DOCK ? window.KERF_HOST : null; }
+  window.addEventListener('kerf-host', function(){ var h = H(); if(h) h.clear(function(){ h.attach(B, st.mat || 'wood', st.th || 3); }, true); });
+  var SHN = { rect:'長方形', circle:'圓形', tri:'三角形', star:'星形', line:'直線' };
+  /* 任務卡題目庫：每次進來隨機出 3 張，可以「換一批」 */
+  var KINDS = [
+    { name:'名牌', outer:'rect', eng:['tri', 'star', 'circle'], n:[1, 3], hole:0 },
+    { name:'杯墊', outer:'circle', eng:['star', 'tri'], n:[1, 1], hole:0 },
+    { name:'行李吊牌', outer:'rect', eng:['tri', 'star'], n:[1, 2], hole:1 },
+    { name:'鑰匙圈', outer:'circle', eng:['star', 'tri'], n:[1, 1], hole:1 },
+    { name:'三角旗', outer:'tri', eng:['star', 'circle'], n:[1, 1], hole:0 },
+    { name:'書籤', outer:'rect', eng:['star', 'circle', 'tri'], n:[2, 3], hole:1 }
+  ];
+  function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+  function makeTask(kind){
+    var k = kind || pick(KINDS), e = pick(k.eng), n = k.n[0] + Math.floor(Math.random() * (k.n[1] - k.n[0] + 1));
+    var mat = pick(['wood', 'acrylic']), th = pick([3, 5]), eg = {}, ho = {}; eg[e] = n; if(k.hole) ho.circle = 1;
+    var name = (k.outer === 'rect' && k.name === '名牌' ? '長方形' : k.outer === 'circle' && k.name === '杯墊' ? '圓形' : '') + k.name;
+    var req = '切下一塊' + (name.indexOf(SHN[k.outer]) === 0 ? '' : SHN[k.outer]) + name + '；裡面刻 ' + n + ' 個' + SHN[e] + (k.hole ? '，再切穿 1 個穿繩用的圓孔' : '');
+    return { no:'J-0' + (400 + Math.floor(Math.random() * 600)), name:name, mat:mat, th:th, outer:k.outer, engrave:eg, holes:ho, req:req, desc:(mat === 'wood' ? '木板 ' : '壓克力 ') + th + 'mm。' + req + '。' };
+  }
+  function dealTasks(){ var ks = KINDS.slice().sort(function(){ return Math.random() - .5; }).slice(0, 3); return ks.map(function(k){ return makeTask(k); }); }
+  var TASKS = dealTasks();
+  /* 任務卡畫成圖：外框紅色虛線＝切割、藍色實心＝刻印、紅色虛線小圓＝切穿的孔；厚度用側面的板子表示 */
+  function shp(k, cx, cy, s, cls){
+    if(k === 'rect') return '<rect class="' + cls + '" x="' + (cx - s) + '" y="' + (cy - s * .62) + '" width="' + s * 2 + '" height="' + s * 1.24 + '" rx="3"/>';
+    if(k === 'circle') return '<circle class="' + cls + '" cx="' + cx + '" cy="' + cy + '" r="' + s + '"/>';
+    if(k === 'tri') return '<path class="' + cls + '" d="M' + cx + ' ' + (cy - s) + ' L' + (cx + s * 1.05) + ' ' + (cy + s * .8) + ' L' + (cx - s * 1.05) + ' ' + (cy + s * .8) + 'Z"/>';
+    var p = []; for(var i = 0; i < 10; i++){ var r = i % 2 ? s * .45 : s, a = -Math.PI / 2 + i * Math.PI / 5; p.push((cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1)); }
+    return '<path class="' + cls + '" d="M' + p.join(' L') + 'Z"/>';
+  }
+  function taskArt(t){
+    var g = '', ek = Object.keys(t.engrave)[0], n = t.engrave[ek], hole = !!t.holes.circle;
+    var O = { rect:{ cx:100, cy:62, s:78 }, circle:{ cx:100, cy:62, s:54 }, tri:{ cx:100, cy:70, s:58 } }[t.outer];
+    g += shp(t.outer, O.cx, O.cy, O.s, 'cutl');
+    var spots = [];
+    if(t.outer === 'rect'){ var x0 = hole ? 78 : 50, x1 = 150; for(var i = 0; i < n; i++) spots.push([n === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * i / (n - 1), 62]); }
+    else if(t.outer === 'circle') spots.push([100, hole ? 72 : 62]);
+    else spots.push([100, 80]);
+    spots.forEach(function(sp){ g += shp(ek, sp[0], sp[1], n > 2 ? 13 : 16, 'engf'); });
+    if(hole) g += t.outer === 'rect' ? '<circle class="cutl hole" cx="42" cy="62" r="10"/>' : '<circle class="cutl hole" cx="100" cy="28" r="9"/>';
+    return '<svg class="tart" viewBox="0 0 200 124" aria-hidden="true">' + g + '</svg>';
+  }
+  function matArt(t){
+    var h = t.th === 5 ? 20 : 11, y = 30 - h, fill = t.mat === 'wood' ? '#D9A866' : 'rgba(140,196,228,.55)';
+    var grain = t.mat === 'wood' ? '<path d="M10 ' + (y + h * .4) + ' Q40 ' + (y + h * .2) + ' 70 ' + (y + h * .45) + '" stroke="#A9773F" stroke-width="1.2" fill="none"/>' : '<path d="M14 ' + (y + 2) + ' L22 ' + (y + h - 2) + '" stroke="#fff" stroke-width="2" opacity=".8"/>';
+    return '<span class="tmat"><svg viewBox="0 0 80 46" aria-hidden="true"><rect x="8" y="' + y + '" width="64" height="' + h + '" rx="2" fill="' + fill + '" stroke="#1F1D1A" stroke-width="2"/>' + grain +
+      '<path d="M76 ' + y + ' V' + (y + h) + ' M73 ' + y + ' H79 M73 ' + (y + h) + ' H79" stroke="#1F1D1A" stroke-width="1.6"/><text x="40" y="44" text-anchor="middle">' + t.th + ' mm</text></svg><em>' + (t.mat === 'wood' ? '木板' : '壓克力') + '</em></span>';
+  }
+  var doneTasks = {}; try{ doneTasks = JSON.parse(localStorage.getItem('kerf_wbtask') || '{}'); }catch(e){}
+  var task = TASKS[0];
+  var COLORS = ['#2446A0', '#C8322B', '#2E8A57', '#B26B00', '#7A3EB1'];
+  var layers = [], nextId = 1, cur = null, tool = 'rect';
+  var st = { mat:null, th:null, lid:false, focused:false, sheet:0, ran:false, taken:false };
+  var events = [], attempts = [], t0 = Date.now();
+  function rec(t){ var s = Math.round((Date.now() - t0) / 1000); events.push(('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + s % 60).slice(-2) + '　' + t); }
+  function screen(t, err){ $('screen').textContent = t; $('screen').classList.toggle('err', !!err); if(!err && LAB) fbk(''); }
+  function fbk(t){ var f = $('fbk'); f.textContent = t || ''; f.hidden = !t; }
+  // 單元三做錯會直接說哪裡錯；單元四只記錄、不提醒
+  function err(code, zh){ screen(code, true); if(LAB){ fbk(zh); if(H() && H().say) H().say(zh); } }
+
+  /* ---- 任務卡 ---- */
+  function renderTasks(){
+    $('tasks').innerHTML = TASKS.map(function(t, i){ return '<button type="button" class="tk tkv' + (doneTasks[t.no] ? ' done' : '') + '" data-i="' + i + '" aria-pressed="' + (t === task) + '" aria-label="' + t.desc + '">' +
+      taskArt(t) + '<span class="tkm"><span class="no">' + t.no + '</span><b>' + t.name + '</b>' + matArt(t) + '</span></button>'; }).join('');
+  }
+  function reroll(){ TASKS = dealTasks(); task = TASKS[0]; renderTasks(); }
+  $('tasks').addEventListener('click', function(e){ var b = e.target.closest('.tk'); if(!b) return; task = TASKS[+b.dataset.i]; renderTasks(); });
+  $('rerollB').addEventListener('click', reroll);
+  $('startB').addEventListener('click', function(){
+    $('brief').hidden = true; document.body.classList.add('has-task'); $('tTitle').textContent = '工單 ' + task.no + '：' + task.name; $('tDesc').innerHTML = '<span class="tdv">' + taskArt(task) + matArt(task) + '</span>'; $('tDesc').setAttribute('aria-label', task.desc);
+    t0 = Date.now(); events = []; rec('開始任務 ' + task.no); screen('READY'); sync();
+  });
+
+  /* ---- 板材 ---- */
+  $('mats').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if(!b || b.disabled || st.ran) return;
+    var had = !!st.mat; st.mat = b.dataset.m; st.th = +b.dataset.t; st.focused = false; if(window.pvReset) pvReset(); B.setMaterial(st.mat); rec('選板材：' + b.textContent); syncMats(); if(LAB){ fbk(''); chart(); }
+    if(H()){ var h = H(); if(had) h.clear(function(){ h.attach(B, st.mat, st.th); h.place(null, true); }, true); else { h.attach(B, st.mat, st.th); h.place(null, true); } } });
+  if(!LAB){ $('notesBox').hidden = true; $('mats').addEventListener('click', function(e){ if(e.target.closest('.chip')) setTimeout(renderLayers, 0); }); }
+  function syncMats(){ Array.prototype.forEach.call($('mats').querySelectorAll('.chip'), function(b){ b.setAttribute('aria-pressed', String(b.dataset.m === st.mat && +b.dataset.t === st.th)); b.disabled = st.ran; }); }
+
+  /* ---- 圖層：自己加、自己選動作 ---- */
+  function layer(id){ return layers.filter(function(l){ return l.id === id; })[0]; }
+  function addLayer(){
+    var id = 'L' + nextId++, c = COLORS[(nextId - 2) % COLORS.length];
+    layers.push({ id:id, act:null, pw:30, sp:100, color:c }); cur = id; styleLayers(); renderLayers(); sync();
+    rec('新增圖層 ' + layers.length);
+  }
+  /* 切割的滑桿跟真的軟體一樣用顏色警示：綠＝合理、黃＝偏多、紅＝容易失敗或過熱（只提醒機器安全範圍，不透露「剛好」在哪） */
+  var GPW = 'linear-gradient(90deg,#2E9E62 0%,#2E9E62 55%,#F2C230 68%,#D2392B 85%,#D2392B 100%)';
+  var GSP = 'linear-gradient(90deg,#2E9E62 0%,#2E9E62 17%,#F2C230 24%,#D2392B 40%,#D2392B 100%)';
+  /* 刻印（嘉生 12/1，之後實機再校）：功率超過 50% 容易焦黑糊掉；速度低於 150 mm/s 太慢。滑桿：功率 5–100、速度 20–400 */
+  var GPWE = 'linear-gradient(90deg,#2E9E62 0%,#2E9E62 35%,#F2C230 47%,#D2392B 60%,#D2392B 100%)';
+  var GSPE = 'linear-gradient(90deg,#D2392B 0%,#D2392B 14%,#F2C230 30%,#2E9E62 40%,#2E9E62 100%)';
+  function pwWarn(l){ return l.act === 'cut' ? (l.pw > 70 ? '⚠ 功率超過 70%：容易太焦，機器也容易過熱' : '') : (l.act === 'engrave' && l.pw > 50 ? '⚠ 刻印功率超過 50%：容易焦黑、糊掉' : ''); }
+  function range(l){ return l.act === 'cut' ? { min:1, max:100, step:1 } : { min:20, max:400, step:5 }; }
+  function styleLayers(){ layers.forEach(function(l){ l.color = l.act === 'cut' ? '#D2392B' : l.act === 'engrave' ? '#2F6FE0' : '#8C8577'; B.layerStyle[l.id] = { c:l.color, dash:l.act === 'cut' ? [8, 6] : null }; }); B.redrawSketch(); }
+  /* 12/1：單元四在滑桿下面直接顯示單元三寫的結論（同一種板材＋動作才出現），取代獨立的「筆記」分頁 */
+  function myNote(l){
+    if(LAB || !l.act || !st.mat) return '';
+    var k = l.act === 'engrave' ? st.mat + '-engrave' : st.mat + (st.th || 3) + '-cut', n = null;
+    try{ n = ((JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null') || {}).notes || {})[k]; }catch(e){}
+    return n ? '<div class="mynote">📒 你在單元三的結論：<b>' + n.s + ' mm/s</b>，功率 <b>' + n.a + '～' + n.b + '%</b></div>' : '';
+  }
+  function renderLayers(){
+    $('layers').innerHTML = layers.map(function(l, i){ var r = range(l);
+      return '<div class="layer" data-l="' + l.id + '" aria-current="' + (cur === l.id) + '" style="border-left-color:' + l.color + '"><div class="lh"><b>圖層 ' + (i + 1) + '</b>' +
+        '<div class="act"><button type="button" data-act="engrave" aria-pressed="' + (l.act === 'engrave') + '">刻印</button><button type="button" data-act="cut" aria-pressed="' + (l.act === 'cut') + '">切割</button></div>' +
+        '<button type="button" class="mv" data-del aria-label="刪除圖層">✕</button></div>' +
+        (l.act ? '<div class="sl"><span>功率</span><input type="range" data-pw' + (l.act ? ' class="cg" style="--trk:' + (l.act === 'cut' ? GPW : GPWE) + '"' : '') + ' min="5" max="100" step="1" value="' + l.pw + '" aria-label="圖層' + (i + 1) + '功率"><output>' + l.pw + ' %</output></div>' + '<div class="pwwarn"' + (pwWarn(l) ? '' : ' hidden') + '>' + pwWarn(l) + '</div>' +
+        '<div class="sl"><span>速度</span><input type="range" data-sp' + (l.act ? ' class="cg" style="--trk:' + (l.act === 'cut' ? GSP : GSPE) + '"' : '') + ' min="' + r.min + '" max="' + r.max + '" step="' + r.step + '" value="' + l.sp + '" aria-label="圖層' + (i + 1) + '速度"><output>' + l.sp + ' mm/s</output></div>' + myNote(l) : '') + '</div>'; }).join('');
+    placePalette();
+  }
+  /* 圖形放進「目前的圖層」卡片裡：在哪一層按圖形，圖形就屬於那一層 */
+  var palette = null;
+  function placePalette(){
+    if(!palette){
+      palette = document.createElement('div'); palette.className = 'lpal';
+      palette.innerHTML = '<div class="lpal-h">在這一層放圖形：點一個圖形，再到板子上拉出大小。點選圖形可以拖動；右下角方塊縮放、右上角紅色 ✕ 刪除</div>';
+      var sh = $('shapes'), pn = $('pens'), box = sh.closest('.box');
+      palette.appendChild(sh); palette.appendChild(pn);
+      if(box){ box.hidden = true; box.setAttribute('data-merged', '1'); }
+    }
+    var row = $('layers').querySelector('.layer[aria-current="true"]');
+    var la = cur && layer(cur), need = !(la && la.act);
+    palette.classList.toggle('locked', need);
+    var hh = palette.querySelector('.lpal-h'); if(hh) hh.innerHTML = need ? '<b class="lpal-need">👆 先選上面的「刻印」或「切割」，才能放圖形</b>' : '在這一層放圖形：點一個圖形，再到板子上拉出大小。點選圖形可以拖動；右下角方塊縮放、右上角紅色 ✕ 刪除';
+    if(row) row.classList.toggle('need-act', need);
+    if(row){ palette.hidden = false; row.appendChild(palette); } else { palette.hidden = true; $('layers').parentNode.appendChild(palette); }
+  }
+  $('addL').addEventListener('click', function(){ if(st.ran) return; addLayer(); });
+  $('layers').addEventListener('input', function(e){ var row = e.target.closest('.layer'); if(!row) return; var l = layer(row.dataset.l);
+    if(e.target.hasAttribute('data-pw')){ l.pw = +e.target.value; e.target.nextElementSibling.textContent = l.pw + ' %'; var w = row.querySelector('.pwwarn'); if(w){ var wt = pwWarn(l); w.hidden = !wt; w.textContent = wt; } }
+    if(e.target.hasAttribute('data-sp')){ l.sp = +e.target.value; e.target.nextElementSibling.textContent = l.sp + ' mm/s'; } });
+  $('layers').addEventListener('change', function(e){ var row = e.target.closest('.layer'); if(!row) return; var l = layer(row.dataset.l), i = layers.indexOf(l) + 1;
+    rec('圖層 ' + i + '：功率 ' + l.pw + '%、速度 ' + l.sp + ' mm/s'); });
+  $('layers').addEventListener('click', function(e){
+    if(e.target.closest('.lpal')) return;
+    var row = e.target.closest('.layer'); if(!row || st.ran) return; var l = layer(row.dataset.l), i = layers.indexOf(l), b = e.target.closest('button');
+    if(b && b.dataset.act){ l.act = b.dataset.act; var r = range(l); l.sp = Math.min(r.max, Math.max(r.min, l.act === 'cut' ? 20 : 300)); rec('圖層 ' + (i + 1) + ' 設成' + (l.act === 'cut' ? '切割' : '刻印')); styleLayers(); renderLayers(); sync(); return; }
+    if(b && (b.hasAttribute('data-up') || b.hasAttribute('data-dn'))){ var j = b.hasAttribute('data-up') ? i - 1 : i + 1; if(j < 0 || j >= layers.length) return; layers.splice(i, 1); layers.splice(j, 0, l); rec('調整圖層順序'); renderLayers(); return; }
+    if(b && b.hasAttribute('data-del')){ layers.splice(i, 1); B.strokes = B.strokes.filter(function(s){ return s.layer !== l.id; }); B.redrawSketch(); if(cur === l.id) cur = layers.length ? layers[0].id : null; rec('刪除圖層 ' + (i + 1)); renderLayers(); sync(); return; }
+    if(!e.target.closest('input')){ cur = l.id; renderLayers(); sync(); }
+  });
+
+  /* ---- 圖形庫＋畫筆 ---- */
+  var ICON = { rect:'<rect x="3" y="6" width="18" height="12"/>', circle:'<circle cx="12" cy="12" r="8"/>', tri:'<path d="M12 4 21 20H3Z"/>', star:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7Z"/>', line:'<path d="M4 20 20 4"/>' };
+  var DEF = { rect:[260, 160], circle:[140, 140], tri:[70, 62], star:[90, 90], line:[160, 0] };
+  $('shapes').innerHTML = Object.keys(ICON).map(function(k){ return '<button type="button" class="shp" data-s="' + k + '" aria-label="' + SHN[k] + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">' + ICON[k] + '</svg></button>'; }).join('');
+  var drag = null;
+  /* 12/1：不再從圖形列拖到板子上；點一個圖形，再到板子上拉出大小 */
+  $('shapes').addEventListener('click', function(e){ var b = e.target.closest('.shp'); if(!b || st.ran) return; if(palette && palette.classList.contains('locked')) return; tool = b.dataset.s; sync(); });
+  B.onDelete = function(s){ rec('刪除一個' + (s.shape ? SHN[s.shape] : '圖形')); sync(); };
+  $('pens').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if(!b || st.ran) return;
+    if(b.dataset.p === 'undo'){ for(var i = B.strokes.length - 1; i >= 0; i--){ if(!B.strokes[i].done){ B.strokes.splice(i, 1); B.redrawSketch(); rec('復原'); break; } } return; }
+    tool = b.dataset.p; sync(); });
+  window.__B = B;
+  function sync(){
+    Array.prototype.forEach.call($('shapes').querySelectorAll('.shp'), function(b){ b.setAttribute('aria-pressed', String(b.dataset.s === tool)); });
+    Array.prototype.forEach.call($('pens').querySelectorAll('[data-p="vec"],[data-p="ras"]'), function(b){ b.setAttribute('aria-pressed', String(b.dataset.p === tool)); });
+    B.pen.layer = cur || '_none'; B.pen.kind = tool === 'ras' ? 'ras' : 'vec'; B.pen.tool = (tool === 'vec' || tool === 'ras') ? 'free' : tool;
+    B.enabled = !!cur && !!(layer(cur) && layer(cur).act) && !st.ran && $('brief').hidden;   /* 12/1：圖層還沒選刻印或切割，不能放圖形 */
+  }
+  B.onStroke = function(s){ var l = layer(s.layer); rec('在圖層 ' + (layers.indexOf(l) + 1) + ' 放了' + (s.shape ? SHN[s.shape] : (s.kind === 'ras' ? '一筆 JPG／PNG' : '一筆手繪線條'))); };
+
+  /* ---- 機台 ---- */
+  function syncMachine(){ $('lidV').classList.toggle('open', st.lid); $('lidB').textContent = st.lid ? '蓋上上蓋' : '掀開上蓋';
+    for(var i = 0; i < 3; i++) $('s' + i).classList.toggle('used', i < st.sheet + (st.ran ? 1 : 0)); }
+  $('lidB').addEventListener('click', function(){ if(B.running) return; st.lid = !st.lid; rec(st.lid ? '掀開上蓋' : '蓋上上蓋'); syncMachine(); if(H()) H().lid(st.lid); if(!st.lid && $('screen').classList.contains('err')) screen('READY'); });
+  $('focusB').addEventListener('click', function(){ if(B.running) return; if(!st.lid){ err('LID CLOSED', '上蓋關著不能放墊片：先按「掀開上蓋」'); rec('上蓋關著時想放墊片'); return; } st.focused = true; rec('放墊片確認雷切頭高度'); screen('FOCUS OK'); if(H()) H().focus(); });
+
+  /* 相機預覽：上蓋自動開、關，雷射頭由左至右、由上至下一格一格拍，子母畫面一格一格出現 */
+  var PV = { cols:5, rows:3, busy:false };
+  function pvReset(){ $('pip').hidden = true; $('pvB').classList.remove('done'); $('pvB').textContent = '📷 相機預覽'; }
+  window.pvReset = pvReset;
+  function pvTile(k){
+    var c = $('pipC'), x = c.getContext('2d'), W = B.cM.width, Hh = B.cM.height;
+    var col = k % PV.cols, row = Math.floor(k / PV.cols), tw = W / PV.cols, th = Hh / PV.rows, sx = col * tw, sy = row * th;
+    var r = c.width / W;
+    x.drawImage(B.cM, sx, sy, tw, th, sx * r, sy * r, tw * r, th * r);
+    x.drawImage(B.cB, sx, sy, tw, th, sx * r, sy * r, tw * r, th * r);
+    x.save(); x.globalAlpha = .7; x.drawImage(B.cS, sx, sy, tw, th, sx * r, sy * r, tw * r, th * r); x.restore();
+    x.strokeStyle = 'rgba(255,255,255,.25)'; x.strokeRect(sx * r + .5, sy * r + .5, tw * r - 1, th * r - 1);
+    $('pipN').textContent = (k + 1) + ' / ' + (PV.cols * PV.rows);
+    screen('PREVIEW ' + (k + 1) + '/' + (PV.cols * PV.rows));
+  }
+  $('pvB').addEventListener('click', function(){
+    if(PV.busy || B.running || st.ran) return;
+    if(!st.mat){ err('NO MATERIAL', '先到「板材」選一塊板子，相機才有東西可以拍'); rec('沒放板材就按相機預覽'); return; }
+    PV.busy = true; fbk(''); $('pvB').textContent = '預覽中…'; $('pvB').classList.remove('done');
+    var c = $('pipC'); c.width = 320; c.height = Math.round(320 * B.cM.height / B.cM.width);
+    var x = c.getContext('2d'); x.fillStyle = '#2a2926'; x.fillRect(0, 0, c.width, c.height); $('pip').hidden = false; $('pipN').textContent = '';
+    st.lid = true; syncMachine(); if(H()) H().lid(true); screen('LID OPEN'); rec('上蓋自動打開，放好板材');
+    setTimeout(function(){
+      st.lid = false; syncMachine(); if(H()) H().lid(false); rec('上蓋自動蓋上');
+      setTimeout(function(){
+        var fin = function(){ PV.busy = false; st.focused = true; $('pvB').textContent = '✓ 預覽完成'; $('pvB').classList.add('done'); screen('READY'); rec('相機預覽'); };
+        var h = H();
+        if(h && h.preview){ h.preview({ cols:PV.cols, rows:PV.rows, dwell:90, onTile:function(k){ pvTile(k); }, onDone:fin }); }
+        else { var k = 0; (function step(){ if(k >= PV.cols * PV.rows){ fin(); return; } pvTile(k++); setTimeout(step, 260); })(); }
+      }, 650);
+    }, 900);
+  });
+
+  $('sendB').addEventListener('click', function(){
+    if(B.running || st.ran) return;
+    if(!st.mat){ err('NO MATERIAL', '先選板材'); rec('沒放板材就按送出'); return; }
+    if(st.lid){ st.lid = false; syncMachine(); if(H()) H().lid(false); }
+    var used = layers.filter(function(l){ return B.pending(l.id).length; });
+    if(!used.length){ err('NO PATH', '板子上還沒有圖形，現在沒有東西可以切：到「圖形」拖一個到板子上'); rec('沒有圖案就按送出'); return; }
+    var noAct = used.filter(function(l){ return !l.act; });
+    if(noAct.length){ err('LAYER NOT SET', '有圖層還沒選「刻印」或「切割」'); rec('有圖層沒選動作就按送出'); return; }
+    if(!st.focused){ err('NO PREVIEW', '先按「📷 相機預覽」，確認板材在機器裡的位置'); rec('沒做相機預覽就按送出'); return; }
+    fbk('');
+    var focus = st.focused ? 1 : 0.55, cutSeen = false, att = { n:attempts.length + 1, mat:st.mat, th:st.th, focus:st.focused, layers:[] };
+    var snap = B.strokes.filter(function(s){ return !s.done; }).map(function(s){ return { s:s, act:layer(s.layer) && layer(s.layer).act, li:layers.indexOf(layer(s.layer)) }; });
+    var jobs = used.map(function(l){
+      var c = K.classify(st.mat, l.act, l.pw, l.sp, focus, st.th);
+      var shifted = false;   /* 11/30 嘉生：機器會自己先刻印、再切割，圖層順序不影響結果 */
+      if(l.act === 'cut' && c.cls !== 'low') cutSeen = true;
+      att.layers.push({ n:layers.indexOf(l) + 1, act:l.act, pw:l.pw, sp:l.sp, cls:c.cls, shifted:shifted });
+      return { layer:l.id, mode:l.act, cls:c.cls, speed:l.sp, off:shifted ? { x:8, y:6 } : null };
+    });
+    att.snap = snap; attempts.push(att);
+    rec('送出（第 ' + att.n + ' 片板材）');
+    st.ran = true; B.enabled = false; syncMats(); syncButtons(); syncMachine();
+    var go = function(){ B.run(jobs, function(f){ screen('RUN ' + Math.round(f * 100) + '%'); }, function(){ screen('DONE'); rec('加工完成'); syncButtons(); if(LAB) labDone(att); if(H()) H().end({ lift:function(){ $('takeB').click(); } }); }); };
+    if(H()){ H().attach(B, st.mat, st.th); H().start(go, { title:'加工中', sub:task.no, rows:att.layers.map(function(L){ return ['圖層 ' + L.n, (L.act === 'cut' ? '切割 ' : '刻印 ') + L.pw + '%・' + L.sp]; }) }); } else go();
+  });
+  $('takeB').addEventListener('click', function(){
+    if(!st.lid){ st.lid = true; syncMachine(); if(H()) H().lid(true); }
+    var at = attempts[attempts.length - 1], n = 0;
+    at.photo = photo(at);
+    if(H()){ var list = []; at.layers.forEach(function(L){ if(L.act !== 'cut') return; at.snap.forEach(function(x){ if(x.li === L.n - 1 && B.isClosed(x.s)) list.push({ pts:x.s.pts, cls:L.cls }); }); });
+      /* 12/1：沒切下任何一塊（切不透、或只有刻印）→ 整塊板子拿起來檢查 */
+      if(!list.length || list.every(function(o){ return o.cls === 'low'; })){ var W0 = B.cM.width, H0 = B.cM.height; list = [{ pts:[{ x:2, y:2 }, { x:W0 - 2, y:2 }, { x:W0 - 2, y:H0 - 2 }, { x:2, y:H0 - 2 }], cls:'sheet', whole:true, eng:!at.layers.some(function(L){ return L.act === 'cut'; }) }]; }
+      H().lift(list); }
+    at.layers.forEach(function(L){ if(L.act !== 'cut') return; var ss = at.snap.filter(function(x){ return x.li === L.n - 1; }).map(function(x){ return x.s; }); n += B.lift(ss, L.cls); });
+    at.out = n > 0; rec(n > 0 ? '取出作品' : '作品拿不下來'); st.taken = true; syncButtons();
+  });
+  $('redoB').addEventListener('click', function(){
+    if(!LAB && st.sheet >= 2){ rec('板材用完'); end(); return; }
+    st.sheet++; B.clear(); if(H()){ var h = H(); h.clear(function(){ if(st.mat){ h.attach(B, st.mat, st.th); h.place(null, true); } }, true); } st.ran = st.taken = st.focused = false; pvReset(); screen('READY'); rec('換新板子重做'); syncMats(); syncMachine(); syncButtons(); sync();
+  });
+  $('submitB').addEventListener('click', function(){ rec('交件'); end(); });
+  function photo(at){   // 取出前先拍下切下來的那一塊（最大的封閉切割線）
+    var outer = at.snap.filter(function(x){ return x.act === 'cut' && B.isClosed(x.s); }).sort(function(p, q){ return K.Board.bbox(q.s.pts).w * K.Board.bbox(q.s.pts).h - K.Board.bbox(p.s.pts).w * K.Board.bbox(p.s.pts).h; })[0];
+    if(!outer) return null;
+    var bb = K.Board.bbox(outer.s.pts), pad = 10, c = document.createElement('canvas'); c.width = Math.ceil(bb.w + pad * 2); c.height = Math.ceil(bb.h + pad * 2);
+    var x = c.getContext('2d'); x.translate(-bb.x0 + pad, -bb.y0 + pad);
+    x.beginPath(); outer.s.pts.forEach(function(p, i){ x[i ? 'lineTo' : 'moveTo'](p.x, p.y); }); x.closePath(); x.clip();
+    x.drawImage(B.cM, 0, 0); x.drawImage(B.cB, 0, 0);
+    try{ return c.toDataURL('image/png'); }catch(e){ return null; }
+  }
+  function syncButtons(){ $('sendB').hidden = st.ran; $('after').hidden = !st.ran || B.running || st.taken; $('after2').hidden = !st.taken; $('redoB').textContent = LAB ? '換新板子' : (st.sheet >= 2 ? '板材用完，結束任務' : '換新板子重做'); $('submitB').hidden = LAB; }
+
+  /* ---- 任務報告：照任務卡逐項檢查 ---- */
+  function center(s){ var b = K.Board.bbox(s.pts); return { x:(b.x0 + b.x1) / 2, y:(b.y0 + b.y1) / 2, area:b.w * b.h }; }
+  function evaluate(a){
+    var items = [], ok = function(c, t, why){ items.push([!!c, t, why]); };
+    ok(a.mat === task.mat && a.th === task.th, '板材：' + (a.mat === 'wood' ? '木板 ' : '壓克力 ') + a.th + 'mm', '任務要的是' + (task.mat === 'wood' ? '木板 ' : '壓克力 ') + task.th + 'mm');
+    var cuts = a.snap.filter(function(x){ return x.act === 'cut'; }), engs = a.snap.filter(function(x){ return x.act === 'engrave'; });
+    var outers = cuts.filter(function(x){ return x.s.shape === task.outer; }).sort(function(p, q){ return center(q.s).area - center(p.s).area; }), outer = outers[0];
+    ok(outer, SHN[task.outer] + '外框放在切割圖層', outer ? '' : (engs.some(function(x){ return x.s.shape === task.outer; }) ? '外框放在刻印圖層，只會刻出線，切不下來' : '沒有' + SHN[task.outer] + '外框'));
+    function inside(x){ return outer && K.Board.inPoly(center(x.s), outer.s.pts); }
+    Object.keys(task.engrave).forEach(function(k){
+      var need = task.engrave[k], got = engs.filter(function(x){ return x.s.shape === k && inside(x); }).length, wrong = cuts.filter(function(x){ return x.s.shape === k && x !== outer; }).length;
+      ok(got === need && !wrong, '刻 ' + need + ' 個' + SHN[k] + '（現在 ' + got + ' 個）', wrong ? SHN[k] + '放在切割圖層，會被切掉' : '數量不對，或沒有放在外框裡');
+    });
+    Object.keys(task.holes).forEach(function(k){
+      var need = task.holes[k], got = cuts.filter(function(x){ return x.s.shape === k && x !== outer && inside(x); }).length;
+      ok(got === need, '挖 ' + need + ' 個' + SHN[k] + '孔（現在 ' + got + ' 個）', engs.some(function(x){ return x.s.shape === k; }) ? '孔放在刻印圖層，只會刻出圓圈，不會挖穿' : '孔要放在切割圖層、外框裡面');
+    });
+    var extraL = a.snap.filter(function(x){ var k = x.s.shape; if(x === outer) return false; if(x.act === 'engrave') return !(k && task.engrave[k] && inside(x)); return !(k && task.holes[k] && inside(x)); });
+    var extra = extraL.length; ok(!extra, '沒有多餘的圖形', '板子上有任務沒要求的圖形');
+    ok(a.focus, '加工前有做相機預覽', '沒做相機預覽，不確定板材在機器裡的位置');
+    a.layers.forEach(function(L){ ok(L.cls === 'ok', '圖層 ' + L.n + '（' + (L.act === 'cut' ? '切割' : '刻印') + '）：' + K.label(a.mat, L.act, L.cls) + '，' + L.pw + '% · ' + L.sp + ' mm/s', L.cls === 'low' ? '能量不夠：速度太快或功率太低' + (L.act === 'cut' && a.th >= 5 ? '；板子越厚需要的能量越多' : '') : '能量太多：速度太慢或功率太高'); });
+    ok(a.out, '作品取得下來', '沒切透，作品還連在板子上');
+    return items;
+  }
+  function end(){
+    var a = attempts[attempts.length - 1], items = a ? evaluate(a) : [], pass = items.length && items.every(function(x){ return x[0]; });
+    if(pass){ doneTasks[task.no] = 1; try{ localStorage.setItem('kerf_wbtask', JSON.stringify(doneTasks)); }catch(e){} }
+    try{ parent.postMessage({ kerfWb:'mission', n:Object.keys(doneTasks).length, report:true }, '*'); localStorage.setItem('kerf_wb_report', '1'); }catch(e){}
+    $('repIn').innerHTML = '<h2>任務報告・' + task.no + ' ' + task.name + '</h2>' +
+      '<div class="verdict ' + (pass ? 'pass' : 'fail') + '">' + (pass ? '✓ 合格' : '還沒合格') + '</div>' +
+      '<div class="att"><span>用了 ' + attempts.length + ' / 3 片板材</span><span>' + (a ? a.layers.length : 0) + ' 個圖層</span><span>' + events.length + ' 筆操作紀錄</span></div>' +
+      (a && a.photo && a.out ? '<img src="' + a.photo + '" alt="切下來的作品" style="max-width:100%;max-height:200px;align-self:center;filter:drop-shadow(4px 5px 0 rgba(0,0,0,.35))">' : '') +
+      '<h3>最後一件作品</h3><ul class="chk">' + (items.length ? items.map(function(x){ return '<li><span class="' + (x[0] ? 'y' : 'n') + '">' + (x[0] ? '✓' : '✗') + '</span><span>' + x[1] + (x[0] ? '' : '<small>' + x[2] + '</small>') + '</span></li>'; }).join('') : '<li><span class="n">✗</span><span>沒有送出任何作品</span></li>') + '</ul>' +
+      '<h3>操作紀錄</h3><ol class="tl">' + events.map(function(e){ return '<li>' + e + '</li>'; }).join('') + '</ol>' +
+      '<div class="acts"><button type="button" class="btn pri" id="again">回任務卡</button></div>';
+    $('report').hidden = false; B.enabled = false;
+    $('again').addEventListener('click', function(){ location.reload(); });
+  }
+
+  (function(){
+    var NM = { 'wood-engrave':'木板・刻印', 'acrylic-engrave':'壓克力・刻印', 'wood3-cut':'木板 3mm・切割', 'wood5-cut':'木板 5mm・切割', 'acrylic3-cut':'壓克力 3mm・切割', 'acrylic5-cut':'壓克力 5mm・切割' };
+    var n = {}; try{ n = (JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null') || {}).notes || {}; }catch(e){}
+    var ks = Object.keys(NM).filter(function(k){ return n[k]; });
+    $('notes').innerHTML = ks.length ? ks.map(function(k){ return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + NM[k] + '</span><span style="font-family:var(--mono);font-weight:700">' + n[k].s + ' mm/s：' + n[k].a + '～' + n[k].b + '%</span></div>'; }).join('') : '<span style="color:var(--dim)">還沒有結論</span>';
+  })();
+
+  /* ================= 單元三・自由試切 ================= */
+  var RANGE = { engrave:{ min:20, max:400 }, cut:{ min:1, max:100 } };
+  var VID = {
+    wood:{ engrave:['U3-01.mp4',{ high:19.7, ok:33.3, low:44.5 }, '木板・刻印'], cut:['U3-05.mp4',{ low:41.9, ok:51.5, high:77.7 }, '木板 3mm・切割'] },
+    acrylic:{ engrave:['U3-06.mp4',{ low:57.4, ok:76.8, high:76.8 }, '壓克力・刻印'], cut:['U3-07.mp4',{ low:64.5, ok:78.9, high:95.5 }, '壓克力 5mm・切割'] }
+  };
+  var COMBOS = [['wood',0,'engrave','木板・刻印'],['acrylic',0,'engrave','壓克力・刻印'],['wood',3,'cut','木板 3mm・切割'],['wood',5,'cut','木板 5mm・切割'],['acrylic',3,'cut','壓克力 3mm・切割'],['acrylic',5,'cut','壓克力 5mm・切割']];
+  function keyOf(mat, th, mode){ return mode === 'engrave' ? mat + '-engrave' : mat + th + '-cut'; }
+  function nameOf(k){ for(var i = 0; i < COMBOS.length; i++) if(keyOf(COMBOS[i][0], COMBOS[i][1], COMBOS[i][2]) === k) return COMBOS[i][3]; return k; }
+  var lab = { log:[], notes:{} }; try{ var sv = JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null'); if(sv) lab = sv; lab.log = lab.log || []; lab.notes = lab.notes || {}; }catch(e){}
+  /* 12/1：門檻改成「六種組合各切出一次剛好」 */
+  function rKey(r){ return keyOf(r.mat, r.th || (r.mat === 'wood' ? 3 : 5), r.mode); }
+  /* 12/1 嘉生：自己挑一種組合（材料＋厚度＋切割或刻印），在這一種切出 6 次「剛好」，再照圖表寫下合理值，就解鎖單元四 */
+  function okBy(){ var m = {}; lab.log.forEach(function(r){ if(r.cls === 'ok'){ var k = rKey(r); m[k] = (m[k] || 0) + 1; } }); return m; }
+  function okN(){ var m = okBy(), best = 0; Object.keys(m).forEach(function(k){ if(m[k] > best) best = m[k]; }); return best; }
+  function doneNow(){ var m = okBy(); return Object.keys(m).some(function(k){ return m[k] >= 6; }); }   /* 結論不強制，只提醒 */
+  function readyKey(){ var m = okBy(); return Object.keys(m).filter(function(k){ return m[k] >= 6; })[0] || null; }
+  function comboTable(){
+    var el = $('comboT'); if(!el) return; var ck = curKey(), m = okBy();
+    el.classList.toggle('ct-all', !!comboTable.all);
+    el.innerHTML = '<div class="lbl">試切進度<span>任選一種，切出 6 次「剛好」</span></div><div class="ctab">' + COMBOS.map(function(c){
+      var k = keyOf(c[0], c[1], c[2]), rs = lab.log.filter(function(r){ return rKey(r) === k; }), n = Math.min(6, m[k] || 0), full = n >= 6, nt = !!lab.notes[k];
+      var bar = ''; for(var i = 0; i < 6; i++) bar += '<i' + (i < n ? ' class="on"' : '') + '></i>';
+      return '<div class="crow' + (full ? ' ok' : '') + (k === ck ? ' cur' : '') + '" data-k="' + k + '" role="button" tabindex="0"><span class="cmk">' + (full && nt ? '✓' : '') + '</span><b>' + c[3] + '</b><span class="cn">試 ' + rs.length + ' 次</span><span class="cbar">' + bar + '<em>剛好 ' + n + ' / 6</em></span><span class="cnt' + (nt ? ' on' : '') + '">' + (nt ? '✎ 已寫結論' : (full ? '→ 可以寫結論了' : '— 結論')) + '</span></div>'; }).join('') + '</div><button type="button" class="ct-tog">' + (comboTable.all ? '▴ 只看目前這一種' : '▾ 看全部 6 種') + '</button>';
+    el.querySelector('.ct-tog').onclick = function(){ comboTable.all = !comboTable.all; comboTable(); };
+    Array.prototype.forEach.call(el.querySelectorAll('.crow'), function(r){ r.onclick = function(){ if(!comboTable.all){ comboTable.all = true; comboTable(); return; } curKey(); viewK = r.getAttribute('data-k'); comboTable.all = false; chart(); }; });
+  }
+  function save(){
+    lab.ok = Math.min(6, okN()); lab.done = doneNow(); lab.n = Object.keys(lab.notes).length;
+    try{ localStorage.setItem('kerf_wb_lab', JSON.stringify(lab)); }catch(e){}
+    try{ parent.postMessage({ kerfWb:'lab', ok:lab.ok, done:lab.done, n:lab.n }, '*'); }catch(e){}
+    if($('okC')) syncOk();
+  }
+  function curMode(){ var l = layer(cur); return (l && l.act) || (lab.last && lab.last.mode) || 'engrave'; }
+  function liveKey(){ var m = st.mat || 'wood', t = st.th || 3; return keyOf(m, t, curMode()); }
+  /* 試切進度表可以點選任一種組合，下面的圖表和結論跟著換；一換板材或圖層動作，就回到目前機台上的組合 */
+  var viewK = null, lastLive = null;
+  function curKey(){ var lv = liveKey(); if(lv !== lastLive){ lastLive = lv; viewK = null; } return viewK || lv; }
+  function kParts(k){ for(var i = 0; i < COMBOS.length; i++){ var c = COMBOS[i]; if(keyOf(c[0], c[1], c[2]) === k) return c; } return COMBOS[0]; }
+  function okRange(k){ var c = kParts(k), r = K.OK[c[0]][c[2]], m = c[2] === 'cut' ? c[1] / (c[0] === 'wood' ? 3 : 5) : 1; return [r[0] * m, r[1] * m]; }
+  function syncOk(){ var n = okN(), o = $('okC'), dn = doneNow(); o.textContent = dn ? '✓ 可以進單元四' : '剛好 ' + n + ' / 6'; o.classList.toggle('full', dn); $('allDone').hidden = !dn; comboTable(); }
+  function goals(){
+    $('goals').innerHTML = COMBOS.map(function(c){ var k = keyOf(c[0], c[1], c[2]), n = lab.notes[k];
+      return '<div class="goal' + (n ? ' done' : '') + '"><b>' + c[3] + '</b><span>' + (n ? '✓ 速度 ' + n.s + '：' + n.a + '～' + n.b + '%' : '寫下結論') + '</span></div>'; }).join('');
+  }
+  function renderLog(){
+    var k0 = curKey(), all = lab.log, rows = all.filter(function(r){ return rKey(r) === k0; });
+    if($('logT')) $('logT').textContent = '試切紀錄：' + nameOf(k0) + '（' + rows.length + ' 次）';
+    if(!rows.length){ $('log').innerHTML = '<tr><td colspan="7" class="empty">這一種組合還沒試切。</td></tr>'; return; }
+    if(!lab.log.length){ $('log').innerHTML = '<tr><td colspan="7" class="empty">放好圖形，按「送出」開始試切。</td></tr>'; return; }
+    /* 12/1：每一次試切都有自己的回饋：點那一列展開；「▶ 實拍」對照真機影片（取代右邊的「對照實拍」欄） */
+    $('log').innerHTML = rows.slice().reverse().map(function(r, i){
+      var why = r.cls === 'ok' ? '剛好，記下這組數字。' : (r.cls === 'low' ? '能量不夠：調高功率，或放慢速度。' : '能量太多：調低功率，或加快速度。');
+      return '<tr class="lr" tabindex="0" title="點這一列看這次的回饋"><td class="n">' + (rows.length - i) + '</td><td>' + (r.mat === 'wood' ? '木板 ' : '壓克力 ') + (r.th || '') + 'mm</td><td>' + (r.mode === 'cut' ? '切割' : '刻印') + '</td><td class="n">' + r.pw + ' %</td><td class="n">' + r.sp + ' mm/s</td><td>' + (r.focus === false ? '沒有' : '有') + '</td><td><span class="tag ' + r.cls + '">' + K.label(r.mat, r.mode, r.cls) + '</span> <button type="button" class="lv" data-vid="' + r.mat + '|' + r.mode + '|' + r.cls + '" title="對照實拍">▶ 實拍</button></td></tr>' +
+        '<tr class="ld" hidden><td colspan="7"><b>這次的回饋：</b>' + K.label(r.mat, r.mode, r.cls) + '（' + r.pw + '%・' + r.sp + ' mm/s）。' + why + '</td></tr>';
+    }).join('');
+  }
+  function chart(){
+    comboTable(); renderLog();
+    var k = curKey(), c = kParts(k), rg = RANGE[c[2]], W = 420, Hh = 250, L = 40, Rr = 12, T = 12, Bm = 30, pw = W - L - Rr, ph = Hh - T - Bm;
+    var X = function(v){ return L + (v - rg.min) / (rg.max - rg.min) * pw; }, Y = function(v){ return T + (1 - v / 100) * ph; };
+    var pts = lab.log.filter(function(r){ return keyOf(r.mat, r.th || (r.mat === 'wood' ? 3 : 5), r.mode) === k; });
+    var g = '';
+    [0, 25, 50, 75, 100].forEach(function(v){ g += '<line class="gd" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + v + '</text>'; });
+    (c[2] === 'cut' ? [1, 25, 50, 75, 100] : [20, 100, 200, 300, 400]).forEach(function(v){ g += '<text x="' + X(v) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + v + '</text>'; });
+    if(lab.notes[k]){ var r = okRange(k), poly = [], v;
+      for(v = rg.min; v <= rg.max; v += (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, r[0] * v))]);
+      for(v = rg.max; v >= rg.min; v -= (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, r[1] * v))]);
+      g += '<polygon points="' + poly.map(function(p){ return p.join(','); }).join(' ') + '" fill="rgba(35,134,90,.22)" stroke="rgba(35,134,90,.6)"/>';
+      var n = lab.notes[k]; g += '<line x1="' + X(n.s) + '" x2="' + X(n.s) + '" y1="' + Y(n.a) + '" y2="' + Y(n.b) + '" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>'; }
+    pts.forEach(function(p){ var col = p.cls === 'ok' ? 'var(--green)' : (p.cls === 'low' ? 'var(--blue)' : 'var(--orange)'); g += '<circle cx="' + X(p.sp) + '" cy="' + Y(p.pw) + '" r="6" fill="' + col + '" stroke="var(--card)" stroke-width="2"/>'; });
+    g += '<line class="ax" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (T + ph) + '"/><line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '"/>';
+    g += '<text x="' + (W - Rr) + '" y="' + (T + ph - 6) + '" text-anchor="end">速度 mm/s →</text><text x="' + (L + 6) + '" y="' + (T + 12) + '">↑ 功率 %</text>';
+    $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="功率與速度的嘗試分布">' + g + '</svg>';
+    $('chT').textContent = nameOf(k) + '：功率 × 速度（' + pts.length + ' 次）';
+    var nn = lab.notes[k]; $('cT').textContent = '寫下結論：' + nameOf(k);
+    if(nn){ $('cS').value = nn.s; $('cMin').value = nn.a; $('cMax').value = nn.b; }
+  }
+  $('cGo') && $('cGo').addEventListener('click', function(){
+    var k = curKey(), c = kParts(k), s0 = +$('cS').value, a = +$('cMin').value, b = +$('cMax').value, fb = $('cFb');
+    function say(t, ok){ fb.hidden = false; fb.className = 'fb ' + (ok ? 'y' : 'n'); fb.textContent = t; }
+    var pts = lab.log.filter(function(r){ return keyOf(r.mat, r.th || (r.mat === 'wood' ? 3 : 5), r.mode) === k; });
+    if(pts.length < 3 || !pts.some(function(p){ return p.cls === 'ok'; })){ say('先試切至少 3 次，其中一次要剛好', false); return; }
+    var rg = RANGE[c[2]];
+    if(!(s0 >= rg.min && s0 <= rg.max) || !(a > 0) || !(b > 0) || a > b){ say('速度和功率範圍填完整', false); return; }
+    var r = okRange(k), lo = r[0] * s0, hi = r[1] * s0;
+    if(lo > 100){ say('這個速度下，功率開到 100% 也不夠，選慢一點的速度', false); return; }
+    hi = Math.min(100, hi);
+    var tol = Math.max(3, (hi - lo) * 0.2), cover = (Math.min(b, hi) - Math.max(a, lo)) / (hi - lo);
+    if(a < lo - tol && b > hi + tol){ say('範圍太寬：兩端都會切不好', false); return; }
+    if(a < lo - tol){ say('最低功率太低：那裡會' + (c[2] === 'cut' ? '沒切透' : '太淺'), false); return; }
+    if(b > hi + tol){ say('最高功率太高：那裡會' + (c[2] === 'cut' ? '太焦' : '太深'), false); return; }
+    if(cover < 0.5){ say('範圍太窄：再多試幾個功率，找出邊界', false); return; }
+    lab.notes[k] = { s:s0, a:a, b:b, lo:Math.round(lo), hi:Math.round(hi) }; save(); goals(); chart();
+    say('✓ 合理。這組的實際區間是 ' + Math.round(lo) + '～' + Math.round(hi) + '%（速度 ' + s0 + ' mm/s）', true);
+  });
+  /* 12/1：實拍影片加上字幕；英文版播英文配音（影片和字幕資料向主網站借） */
+  function vttCues(t){ var out = []; (t || '').split(/\n\n+/).forEach(function(b){ var m = /(\d+):(\d+):(\d+\.\d+)\s*-->\s*(\d+):(\d+):(\d+\.\d+)\s*\n([\s\S]*)/.exec(b); if(m) out.push([+m[1] * 3600 + +m[2] * 60 + +m[3], +m[4] * 3600 + +m[5] * 60 + +m[6], m[7].trim()]); }); return out; }
+  var vCues = [], vTrack = null;
+  function vIsFull(){ var v = $('vid'), fe = document.fullscreenElement || document.webkitFullscreenElement; return !!(v && (v.webkitDisplayingFullscreen || fe === v)); }
+  function vFull(){ var full = vIsFull(); if(vTrack){ try{ var w = full ? 'showing' : 'hidden'; if(vTrack.mode !== w) vTrack.mode = w; }catch(e){} } var sub = $('vsub'); if(sub && full) sub.hidden = true; }
+  function playVid(mat, mode, cls){
+    var v = VID[mat][mode], vid = $('vid'); $('vT').textContent = '實拍：' + v[2];
+    var info = null; try{ info = window.parent && window.parent !== window && window.parent.kerfVideoInfo ? window.parent.kerfVideoInfo(v[0]) : null; }catch(e){}
+    var en = false; try{ en = (localStorage.getItem('kerf_vlang') || localStorage.getItem('kerf_lang')) === 'en'; }catch(e){}
+    var useEn = en && info && info.srcEn;
+    vCues = vttCues(info ? (useEn ? info.vttEn : info.vtt) : '');
+    var sub = $('vsub'); if(sub){ sub.textContent = ''; sub.hidden = true; }
+    vid.src = useEn ? VB + info.srcEn.replace(/^v\//, '') : VB + v[0];
+    /* 全螢幕時自己疊的字幕看不到：另外放一條影片內建字幕，只在全螢幕時打開（跟主網站影片同樣做法） */
+    Array.prototype.forEach.call(vid.querySelectorAll('track'), function(t){ t.remove(); }); vTrack = null;
+    var vt = info ? (useEn ? info.vttEn : info.vtt) : '';
+    if(vt){ try{ var tr = document.createElement('track'); tr.kind = 'subtitles'; tr.srclang = useEn ? 'en' : 'zh-Hant'; tr.label = useEn ? 'English' : '中文';
+      tr.src = URL.createObjectURL(new Blob([vt], { type:'text/vtt' })); vid.appendChild(tr); vTrack = tr.track; vTrack.mode = 'hidden'; tr.addEventListener('load', vFull); }catch(e){} } vid.addEventListener('loadedmetadata', function(){ try{ vid.currentTime = v[1][cls] || 0; }catch(e){} var pr = vid.play(); if(pr && pr.catch) pr.catch(function(){}); }, { once:true });
+    $('vmod').hidden = false;
+  }
+  ['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){ document.addEventListener(ev, function(){ setTimeout(vFull, 0); }); });
+  $('vid').addEventListener('webkitbeginfullscreen', function(){ setTimeout(vFull, 0); });
+  $('vid').addEventListener('webkitendfullscreen', function(){ setTimeout(vFull, 0); });
+  $('vid').addEventListener('timeupdate', function(){ if(vIsFull()) return; var t = this.currentTime, c = null; for(var i = 0; i < vCues.length; i++) if(t >= vCues[i][0] && t <= vCues[i][1]){ c = vCues[i][2]; break; } var sub = $('vsub'); if(!sub) return; if(c){ if(sub.textContent !== c) sub.textContent = c; sub.hidden = false; } else sub.hidden = true; });
+  $('vX').addEventListener('click', function(){ $('vid').pause(); $('vmod').hidden = true; });
+  // 每次送出後：每個圖層一行結果＋原因；同一組一直試不出剛好，就推薦實拍
+  /* 某一種組合剛好滿 6 次：打開結論、捲過去、閃一下，提醒照圖表寫下數字（不強制） */
+  function nudgeNote(k){
+    curKey(); viewK = k; chart();
+    var fold = document.querySelector('.labfold'); if(fold && fold.getAttribute('aria-expanded') !== 'true') fold.click();
+    var box = $('cT') && $('cT').closest('.box'); if(!box) return;
+    box.classList.add('nudge');
+    var tip = document.createElement('div'); tip.className = 'nudge-tip'; tip.innerHTML = '<b>' + nameOf(k) + ' 已經剛好 6 次！</b>看上面圖表綠點聚在哪，把速度和功率範圍填進來，按「送出結論」。<span>（不寫也能進單元四，但單元四會用到這本筆記）</span>';
+    box.insertBefore(tip, box.children[1]);
+    setTimeout(function(){ try{ box.scrollIntoView({ behavior:'smooth', block:'center' }); }catch(e){} }, 200);
+    setTimeout(function(){ box.classList.remove('nudge'); if(tip.parentNode) tip.parentNode.removeChild(tip); }, 12000);
+  }
+  function labDone(at){
+    var before = okBy();
+    var rows = '', fails = null;
+    at.layers.forEach(function(L){
+      var r = { mat:at.mat, th:at.th, mode:L.act, pw:L.pw, sp:L.sp, cls:L.cls, focus:at.focus }; lab.log.push(r); lab.last = r;
+      var why = L.cls === 'ok' ? '剛好。' : (L.cls === 'low' ? '能量不夠：調高功率，或放慢速度。' : '能量太多：調低功率，或加快速度。');
+      
+      if(L.shifted) why += '先切割再刻印，切下的那塊會移動，刻印對不準：圖層順序改成先刻印。';
+      rows += '<div class="rrow"><span class="pill ' + L.cls + '">圖層 ' + L.n + '・' + (L.act === 'cut' ? '切割・' : '刻印・') + K.label(at.mat, L.act, L.cls) + '</span><span class="meta">' + (at.mat === 'wood' ? '木板 ' : '壓克力 ') + at.th + 'mm · ' + L.pw + '% · ' + L.sp + ' mm/s</span><span class="tipx">' + why + '</span></div>';
+      var k = keyOf(at.mat, at.th, L.act), tail = 0;
+      for(var i = lab.log.length - 1; i >= 0; i--){ var q = lab.log[i]; if(keyOf(q.mat, q.th || 3, q.mode) !== k) continue; if(q.cls === 'ok') break; tail++; }
+      if(tail >= 4 && !fails) fails = { mat:at.mat, mode:L.act, cls:L.cls, n:tail, k:k };
+    });
+    if(fails) rows += '<div class="tipx">「' + nameOf(fails.k) + '」已經連續 ' + fails.n + ' 次沒剛好。看一下實拍，比對三種結果再調。</div><button type="button" class="btn" data-vid="' + fails.mat + '|' + fails.mode + '|' + fails.cls + '">▶ 看實拍：' + VID[fails.mat][fails.mode][2] + '</button>';
+    else { var L0 = at.layers[0]; rows += '<button type="button" class="btn" data-vid="' + at.mat + '|' + L0.act + '|' + L0.cls + '">▶ 對照實拍</button>'; }
+    $('res').innerHTML = rows; $('res').hidden = LAB;   /* 單元三：結果改放在下面的試切紀錄（每次都能點開回饋＋實拍） */
+    try{ parent.postMessage({ kerfWb:'labres', rows:at.layers.map(function(L){ return { t:'圖層 ' + L.n + '・' + (L.act === 'cut' ? '切割' : '刻印') + '：' + K.label(at.mat, L.act, L.cls) + '（' + L.pw + '%・' + L.sp + ' mm/s）', cls:L.cls, mode:L.act,
+      why:L.cls === 'ok' ? '剛好，記下這組數字。' : (L.cls === 'low' ? '能量不夠：調高功率，或放慢速度。' : '能量太多：調低功率，或加快速度。') }; }) }, '*'); }catch(e){}
+    save(); syncOk(); renderLog(); chart();
+    var after = okBy(); Object.keys(after).forEach(function(k){ if(after[k] >= 6 && (before[k] || 0) < 6 && !lab.notes[k]) nudgeNote(k); });
+  }
+  $('log').addEventListener('click', function(e){
+    var v = e.target.closest('[data-vid]'); if(v){ var a = v.dataset.vid.split('|'); playVid(a[0], a[1], a[2]); return; }
+    var tr = e.target.closest('tr.lr'); if(!tr) return; var d = tr.nextElementSibling; if(d && d.classList.contains('ld')){ d.hidden = !d.hidden; tr.classList.toggle('open', !d.hidden); }
+  });
+  $('res').addEventListener('click', function(e){ var b = e.target.closest('[data-vid]'); if(!b) return; var a = b.dataset.vid.split('|'); playVid(a[0], a[1], a[2]); });
+  if(LAB){
+    document.body.classList.add('has-task', 'lab'); $('brief').hidden = true;
+    document.querySelector('.top .u').textContent = 'UNIT 03 · 實驗室';
+    $('tTitle').textContent = '自由試切'; $('tDesc').textContent = '① 板材：選一塊板子 → ② 設計：圖層、圖形、功率和速度 → ③ 機台：相機預覽、送出';
+    document.querySelector('.sheets').hidden = true; $('notesBox').hidden = true; $('labX').hidden = false; $('okC').hidden = false;
+    addLayer();
+    var _rl = renderLayers; renderLayers = function(){ _rl(); chart(); };
+    syncOk(); goals(); renderLog(); chart(); save();
+  }
+  if(!LAB) renderTasks(); renderLayers(); sync(); syncMats(); syncMachine(); syncButtons();
+})();
+</script>
+
+
+<script>
+/* 漸進式揭露：右邊的設定一次只開一格，做完收成一行摘要；結論和紀錄收在一條裡 */
+(function(){
+  var side = document.querySelector('.wrap .side') || document.querySelectorAll('.side')[1];
+  var all = Array.prototype.slice.call(document.querySelectorAll('.side > .box')).filter(function(b){ return b.id !== 'res'; });
+  if(!all.length) return;
+  function vis(){ return all.filter(function(b){ return !b.hidden; }); }
+  var cur = null;
+  function sumOf(b){
+    if(b.querySelector('#mats')){ var c = b.querySelector('#mats [aria-pressed="true"]'); return c ? c.textContent.replace(/\s+/g, ' ').trim() : '還沒選'; }
+    if(b.querySelector('#layers')){ var rows = b.querySelectorAll('#layers > *').length; var ns = (window.__B && window.__B.strokes) ? window.__B.strokes.filter(function(x){ return !x.done; }).length : 0; return rows ? rows + ' 層・' + ns + ' 個圖形' : '—'; }
+    if(b.querySelector('#shapes')) return '';
+    if(b.id === 'notesBox') return '';
+    return '';
+  }
+  function open(b){
+    cur = b;
+    paintTabs();
+  }
+  var bar = document.createElement('div'); bar.className = 'wstabs'; bar.setAttribute('role', 'tablist');
+  all[0].parentNode.insertBefore(bar, all[0]);
+  all.forEach(function(b, k){
+    b.classList.add('acc');
+    var l = b.querySelector('.lbl'), nm = l.firstChild ? (l.firstChild.__zh || l.firstChild.textContent).trim() : '';   /* 英文版開頭就翻好了：用原本的中文判斷 */
+    if(nm === '我的參數筆記') nm = '筆記'; if(nm === '圖層') nm = '設計';
+    var hintEl = l.querySelector('span:not(.sum)');
+    if(hintEl){ var h = document.createElement('p'); h.className = 'wshint'; h.textContent = hintEl.textContent; b.insertBefore(h, l.nextSibling); }
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'wstab'; t.setAttribute('role', 'tab');
+    t.innerHTML = '<span class="n"></span><span class="s"></span>'; var NUM = { '板材':'①', '設計':'②', '機台':'③' }; t.firstChild.textContent = (NUM[nm] ? NUM[nm] + ' ' : '') + nm;
+    t.addEventListener('click', function(){ open(b); });
+    bar.appendChild(t); b._tab = t; b._nm = nm;
+    var s0 = document.createElement('span'); s0.className = 'sum'; s0.hidden = true; l.appendChild(s0);
+    if(!b.querySelector('#sendB')){
+      var nx = document.createElement('button'); nx.type = 'button'; nx.className = 'accnx';
+      nx.addEventListener('click', function(){ var v = vis(), i = v.indexOf(b); if(i >= 0 && v[i + 1]) open(v[i + 1]); });
+      b.appendChild(nx); b._nx = nx;
+    }
+  });
+  function paintTabs(){
+    all.forEach(function(x){
+      x.classList.toggle('open', x === cur);
+      if(x._tab){ if(x._tab.hidden !== !!x.hidden) x._tab.hidden = !!x.hidden; var sel = String(x === cur); if(x._tab.getAttribute('aria-selected') !== sel) x._tab.setAttribute('aria-selected', sel); var sm = x === cur ? '' : sumOf(x); if(x._tab.lastChild.textContent !== sm) x._tab.lastChild.textContent = sm; }
+    });
+  }
+  function labels(){ all.forEach(function(b){ if(!b._nx) return; var v = vis(), i = v.indexOf(b), n = v[i + 1]; if(n){ b._nx.textContent = '下一項：' + n._nm + ' →'; } }); }
+  /* 選了板材就自動收起、打開下一格 */
+  var mats = document.getElementById('mats');
+  if(mats) mats.addEventListener('click', function(e){ if(e.target.closest('.chip')) setTimeout(function(){ var v = vis(), i = v.indexOf(mats.closest('.box')); if(v[i + 1]) open(v[i + 1]); }, 250); });
+  /* 送出時，機台那格一定要開著 */
+  /* 換新板子：自動回到第一步「① 板材」，照 ①→②→③ 再設定一次 */
+  var redo = document.getElementById('redoB');
+  if(redo) redo.addEventListener('click', function(){ setTimeout(function(){ var v = vis(); if(v[0]) open(v[0]); }, 60); });
+  var send = document.getElementById('sendB');
+  if(send) send.addEventListener('click', function(){ var b = send.closest('.box'); if(cur !== b) open(b); }, true);
+  setTimeout(function(){ labels(); var v = vis(); var m = mats && mats.querySelector('[aria-pressed="true"]'); open(m && v[1] ? v[1] : v[0]); }, 60);
+  new MutationObserver(function(){ labels(); if(cur && cur.hidden){ var v = vis(); if(v[0]) cur = v[0]; } paintTabs(); }).observe(document.body, { attributes:true, subtree:true, attributeFilter:['hidden', 'aria-pressed'] });
+
+  /* 單元三：結論、六張結論卡、試切紀錄收成一條 */
+  var lab = document.getElementById('labX');
+  if(lab){
+    var parts = Array.prototype.slice.call(lab.children).filter(function(n){ return n.id !== 'allDone' && n.id !== 'comboT' && !n.querySelector('#chart'); });
+    var fold = document.createElement('button'); fold.type = 'button'; fold.className = 'labfold'; fold.setAttribute('aria-expanded', 'false');
+    fold.innerHTML = '寫下結論・看試切紀錄<span class="sum"></span>';
+    var box = document.createElement('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:12px'; box.hidden = true;
+    parts[0].parentNode.insertBefore(fold, parts[0]); parts[0].parentNode.insertBefore(box, fold.nextSibling);
+    parts.forEach(function(n){ box.appendChild(n); });
+    fold.addEventListener('click', function(){ box.hidden = !box.hidden; fold.setAttribute('aria-expanded', String(!box.hidden)); });
+    function cnt(){ var n = document.querySelectorAll('#log tr').length; var ok = Array.prototype.filter.call(document.querySelectorAll('#log tr'), function(r){ return r.children.length > 2; }).length; fold.querySelector('.sum').textContent = '已試切 ' + ok + ' 次'; }
+    new MutationObserver(cnt).observe(document.getElementById('log'), { childList:true }); cnt();
+  }
+})();
+</script>
+</body>
+</html>
