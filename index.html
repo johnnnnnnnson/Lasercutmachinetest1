@@ -2,6 +2,54 @@
 <script src="i18n.js"></script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}#kResetRow[hidden]{display:none!important}
 .pager-track.pg-now>.pager-slide{transition:none!important}
 </style></head><body>
+<style id="kLoadCss">
+/* 12/2 載入畫面：整個網站和 3D 模型讀完才拿掉，避免先閃出還沒套風格的畫面 */
+html.kloading body > *:not(#kLoad){visibility:hidden!important}
+html.kloading{overflow:hidden}
+#kLoad{position:fixed;inset:0;z-index:2147483000;background:#F3EFE6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#1F1D1A;transition:opacity .45s ease}
+#kLoad.out{opacity:0;pointer-events:none}
+#kLoad svg{width:120px;height:auto;animation:kLBob .9s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes kLBob{50%{transform:translateY(-10px) scale(1.03,.97)}}
+#kLoad .kl-t{font-weight:900;font-size:1.15rem;letter-spacing:.06em}
+#kLoad .kl-bar{width:min(320px,70vw);height:18px;border:3px solid #1F1D1A;border-radius:999px;background:#FFFDF6;overflow:hidden;box-shadow:3px 3px 0 #1F1D1A}
+#kLoad .kl-bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(-45deg,#F7D84A 0 12px,#F0C93A 12px 24px);transition:width .35s ease}
+#kLoad .kl-s{font-weight:700;font-size:.9rem;color:#5E594E;min-height:1.3em}
+</style>
+<script>document.documentElement.classList.add('kloading');</script>
+<div id="kLoad" role="status" aria-live="polite"><svg viewBox="0 0 170 200" aria-hidden="true"><g fill="none" stroke="#1F1D1A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 40 H112 L134 62 V126 Q134 138 122 138 H44 Q32 138 32 126 V52 Q32 40 40 40Z" fill="#CFE0FF"/>
+    <path d="M46 58 L66 50 M46 76 L82 58" stroke="#fff" stroke-width="5.5"/>
+    <rect x="44" y="72" width="82" height="28" rx="14" fill="#F7D84A"/>
+    <circle cx="68" cy="86" r="11" fill="#fff"/><circle cx="102" cy="86" r="11" fill="#fff"/>
+    <circle cx="70" cy="87" r="4" fill="#1F1D1A" stroke="none"/><circle cx="104" cy="87" r="4" fill="#1F1D1A" stroke="none"/>
+    <path d="M74 114 Q85 124 96 114" stroke-width="4"/>
+    <path d="M32 100 L10 76"/><path d="M134 104 L152 122"/>
+    <g transform="rotate(-24 6 66)"><rect x="-3" y="22" width="9" height="50" rx="4" fill="#B9BEC6"/><circle cx="1.5" cy="20" r="11" fill="#B9BEC6"/><path d="M-6 8 H9 V16 H-6z" fill="#FFFDF6" stroke="none"/></g>
+    <path d="M62 138 L58 168 M108 138 L112 168"/><path d="M46 170 H68 M102 170 H124"/>
+    <path d="M38 28 L30 14 M134 26 L144 12 M86 24 V8" stroke-width="3.4"/>
+  </g></svg><div class="kl-t">創客職人：雷切機指南</div><div class="kl-bar"><i></i></div><div class="kl-s">載入中…</div></div>
+<script>
+(function(){
+  var el = document.getElementById('kLoad'), bar = el.querySelector('.kl-bar i'), tx = el.querySelector('.kl-s');
+  var EN = false; try{ EN = localStorage.getItem('kerf_lang') === 'en'; }catch(e){}
+  if(EN){ el.querySelector('.kl-t').textContent = "Maker's Craft: Laser Cutter Guide"; }
+  var MSG = EN ? ['Loading the page…', 'Building the 3D machine…', 'Almost ready…'] : ['載入網頁中…', '組裝 3D 雷切機…', '快好了…'];
+  var p = 0, goal = 35, t0 = Date.now(), done = false;
+  function set(){ p += (goal - p) * 0.12; bar.style.width = p.toFixed(1) + '%'; tx.textContent = MSG[goal < 60 ? 0 : goal < 95 ? 1 : 2]; }
+  var iv = setInterval(set, 80);
+  function finish(){
+    if(done) return; done = true; goal = 100;
+    var wait = Math.max(0, 700 - (Date.now() - t0));
+    setTimeout(function(){ clearInterval(iv); bar.style.width = '100%';
+      setTimeout(function(){ document.documentElement.classList.remove('kloading'); el.classList.add('out'); setTimeout(function(){ el.remove(); }, 500); try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 250); }, wait);
+  }
+  document.addEventListener('DOMContentLoaded', function(){ goal = 70; });
+  window.addEventListener('load', function(){ goal = 92; setTimeout(finish, 350); });
+  setTimeout(finish, 10000);   /* 網路很慢也不要一直卡在這裡 */
+  window.kerfLoadDone = finish;
+})();
+</script>
+
 <!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -5442,6 +5490,14 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       '<span class="rv-pop-btns"><button type="button" class="rv-pop-go"></button><button type="button" class="rv-pop-x" aria-label="先不用">先不用</button></span></div>';
     var video = frame.querySelector('video');
     kerfWatchVideo(video);
+    /* 12/2：看得到這支影片時，先在背景開始下載；按播放後還在等資料，就顯示「影片載入中」 */
+    if('IntersectionObserver' in window){ new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting && video.preload !== 'auto'){ video.preload = 'auto'; try{ if(video.readyState < 2 && video.getAttribute('src')) video.load(); }catch(er){} } }); }).observe(frame); }
+    var buf = document.createElement('div'); buf.className = 'rv-buf'; buf.hidden = true; buf.innerHTML = '<i></i><span>影片載入中…</span>'; frame.appendChild(buf);
+    function bufOn(){ if(!video.paused && video.readyState < 3) buf.hidden = false; }
+    function bufOff(){ buf.hidden = true; }
+    video.addEventListener('waiting', function(){ buf.hidden = false; });
+    video.addEventListener('play', function(){ setTimeout(bufOn, 150); });
+    ['playing', 'pause', 'canplaythrough', 'ended', 'emptied'].forEach(function(ev){ video.addEventListener(ev, bufOff); });
     var sub = frame.querySelector('.rv-sub');
     var szb = document.createElement('button'); szb.type = 'button'; szb.className = 'rv-szbtn';
     szb.addEventListener('click', function(){ try{ localStorage.setItem('kerf_xp_sub', String((subSzGet() + 1) % 3)); }catch(e){} subSzApply(); });
@@ -5620,6 +5676,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       video.pause();
       Array.prototype.forEach.call(video.querySelectorAll('track'), function(t){ t.remove(); });
       video.src = en ? v.srcEn : v.src;
+      video.poster = String(en ? v.srcEn : v.src).replace(/(^|\/)v\/(en\/)?([^\/]+)\.mp4$/, '$1v/poster/$2$3.jpg');   /* 12/2：影片還沒載好前，先顯示第一個畫面 */
       if(at > 0) video.addEventListener('loadedmetadata', function(){ try{ video.currentTime = Math.min(at, (video.duration || at) - 0.1); }catch(e){} }, { once:true });
       lgSync();
       var url = rvTrackUrl(v, en);
@@ -9559,5 +9616,11 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 .fc-outline{animation:fcBlink 1.1s ease-in-out infinite;}
 .fc-nodes{animation:fcBlink 1.1s ease-in-out infinite;}
 @keyframes fcBlink{50%{opacity:.2;}}
+</style>
+<style>
+.rv-buf{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:flex;align-items:center;gap:10px;background:rgba(31,29,26,.82);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:.9rem;pointer-events:none}
+.rv-buf[hidden]{display:none}
+.rv-buf i{width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#F7D84A;animation:rvSpin .8s linear infinite}
+@keyframes rvSpin{to{transform:rotate(360deg)}}
 </style>
 </body></html>

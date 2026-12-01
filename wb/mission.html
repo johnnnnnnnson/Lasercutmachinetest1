@@ -778,6 +778,7 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
     vCues = vttCues(info ? (useEn ? info.vttEn : info.vtt) : '');
     var sub = $('vsub'); if(sub){ sub.textContent = ''; sub.hidden = true; }
     vid.src = useEn ? VB + info.srcEn.replace(/^v\//, '') : VB + v[0];
+    vid.poster = String(vid.getAttribute('src')).replace(/(^|\/)v\/(en\/)?([^\/]+)\.mp4$/, '$1v/poster/$2$3.jpg');
     /* 全螢幕時自己疊的字幕看不到：另外放一條影片內建字幕，只在全螢幕時打開（跟主網站影片同樣做法） */
     Array.prototype.forEach.call(vid.querySelectorAll('track'), function(t){ t.remove(); }); vTrack = null;
     var vt = info ? (useEn ? info.vttEn : info.vtt) : '';
