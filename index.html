@@ -1079,7 +1079,14 @@ body[data-mode="sandbox"] .drawer-handle{border:1px dashed var(--accent);}
 .format-chip{padding:6px 14px;border-radius:999px;border:1.5px solid var(--line-strong);background:var(--surface);font-family:"JetBrains Mono";font-size:.8rem;font-weight:700;}
 .format-chip.is-main{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);}
 button.format-chip{cursor:pointer;color:var(--ink);}
-.format-ask{margin:12px 0 0;font-weight:700;font-size:.9rem;}
+.format-ask{margin:12px 0 0;font-weight:700;font-size:.9rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.fmt-prog{font-size:.78rem;font-weight:900;background:#F7D84A;color:#1F1D1A;border:2px solid #1F1D1A;border-radius:999px;padding:2px 10px;}
+.fmt-prog.all{background:#23865A;color:#fff;}
+#fmtRow{gap:12px;}
+#fmtRow .format-chip{font-size:1.05rem;padding:10px 24px;min-height:46px;min-width:88px;position:relative;}
+#fmtRow .format-chip:not(.seen){animation:fmtPulse 1.6s ease-in-out infinite;}
+#fmtRow .format-chip.seen::after{content:"✓";position:absolute;top:-9px;right:-7px;width:22px;height:22px;border-radius:50%;background:#23865A;color:#fff;font-size:.8rem;line-height:22px;text-align:center;border:2px solid #1F1D1A;font-family:system-ui,sans-serif;}
+@keyframes fmtPulse{0%,100%{outline:3px solid rgba(240,180,0,0);outline-offset:2px}50%{outline:3px solid rgba(240,180,0,.85);outline-offset:4px}}
 .fmt-demo{margin-top:12px;border:2px dashed var(--line-strong,#bbb);border-radius:12px;padding:10px;background:#FBF8F1;}
 .fmt-demo svg{display:block;width:100%;max-width:300px;margin:0 auto;}
 .fmt-ghost{fill:none;stroke:#C9C2B4;stroke-width:1.2;stroke-dasharray:3 3;}
@@ -1735,6 +1742,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
           <div class="stage3d-wrap">
             <div class="stage3d-head"><span>3D 機台模型</span><span id="u1LidTag">電源 OFF · 上蓋 關</span></div>
             <div class="stage3d-canvas" id="u1Stage"></div>
+            <button type="button" class="stage-view-btn svb-u12" id="u1ViewBtn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span>俯視</span></button>
             <div class="stage-hint" id="u1Hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-1.5-3a1.6 1.6 0 0 1 2.6-1.7L9 14"/></svg><span id="u1HintText">點一下黃色圓形的 <b>I/O 鍵</b> 開機</span></div>
             <div class="part-callout" id="u1Callout"><div class="name" id="u1CalloutName"></div><div id="u1CalloutDesc"></div></div>
             <div class="part-dot" id="u1Dot"></div>
@@ -1786,6 +1794,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         <div class="stage3d-wrap">
           <div class="stage3d-head"><span>3D 機台模型</span><span>待命中</span></div>
           <div class="stage3d-canvas" id="u2Stage"></div>
+          <button type="button" class="stage-view-btn svb-u12" id="u2ViewBtn" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span>俯視</span></button>
         </div>
       </div>
 
@@ -1816,9 +1825,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       </div>
 
       <div class="instr-block">
-        <h2 class="block-title"><span class="num">02</span>檔案格式</h2>
+        <h2 class="block-title" id="fmtHd"><span class="num">02</span>檔案格式</h2>
         <p class="block-lede">副檔名不決定一切，要看裡面是線，還是像素。</p>
-        <p class="format-ask">點一個格式，看雷射怎麼走：</p>
+        <p class="format-ask">點一個格式，看雷射怎麼走：<span class="fmt-prog" id="fmtProg">已看 0／3</span></p>
         <div class="format-row" id="fmtRow">
           <button type="button" class="format-chip" data-fmt="svg">SVG</button><button type="button" class="format-chip" data-fmt="jpg">JPG</button><button type="button" class="format-chip" data-fmt="png">PNG</button>
         </div>
@@ -2561,7 +2570,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   window.KERF_WB = true;
   function wbSync(){
     var lab = {}, tasks = 0; try{ lab = JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null') || {}; tasks = Object.keys(JSON.parse(localStorage.getItem('kerf_wbtask') || '{}')).length; }catch(e){}
-    setUnitState(3, (lab.done || lab.skip) ? 1 : Math.min(0.95, (lab.ok || 0) / 6));
+    setUnitState(3, (lab.done || lab.skip) ? 1 : Math.min(0.95, (lab.ok || 0) / 8));
     setUnitState(4, Math.min(1, tasks / 3));
   }
   window.addEventListener('message', function(e){ if(e.data && e.data.kerfWb) wbSync(); });
@@ -2589,7 +2598,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   /* ---------------------------------------------------------------
      Shared 3D machine scene — used by Unit 1 (explore) and Unit 3 (simulate)
   --------------------------------------------------------------- */
-  var u1Scene = null;   // the unit 1 machine, so the hint engine can point at its I/O button
+  var u1Scene = null, u2Scene = null;   // the unit 1 machine, so the hint engine can point at its I/O button
   var MATERIAL_DEFS = {
     acrylic:{ sheetColor:0xbfe3ee, pieceColor:0xc9ebf4, roughness:0.15, opacity:0.55, transparent:true },
     plywood:{ sheetColor:0xd8b787, pieceColor:0xdcc093, roughness:0.85, opacity:1, transparent:false },
@@ -4097,6 +4106,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       hotspots:false, isSeen:function(name){ return tagEls.some(function(t){ return name.indexOf(t.textContent) === 0 && seenParts[t.textContent]; }); },
       powerOnTap:true, lidOnTap:true, lidFollowsPower:false, headDrag:true, explodeUI:true,
       onScreenTap: function(){ if(window.__kerfU1ScreenTap) window.__kerfU1ScreenTap(); },
+      onView: function(on){ syncViewBtn('u1ViewBtn', on); },
       onPower: function(v){ u1State.power = v; showState(); },
       onLid: function(v){ u1State.lid = v; showState(); },
       onSelect: function(info){
@@ -4135,8 +4145,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   ['u2Stage'].forEach(function(id){
     var stageEl = document.getElementById(id);
     if(!stageEl) return;
-    var handle = createMachineScene(stageEl, {});
+    var handle = createMachineScene(stageEl, { onView: function(on){ syncViewBtn('u2ViewBtn', on); } });
     if(handle) handle.setPowered(true);
+    u2Scene = handle;
   });
 
   /* ---------------------------------------------------------------
@@ -4173,11 +4184,28 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     var row = document.getElementById('fmtRow'), demo = document.getElementById('fmtDemo'), say = document.getElementById('fmtSay');
     if(!row || !demo) return;
     var T = { svg:'SVG：雷射沿著線走一圈。只走線，所以快。', jpg:'JPG：雷射一行一行來回掃。能刻深淺，但慢。', png:'PNG：一樣是像素，也是一行一行掃。副檔名不同，走法相同。' };
+    /* 12/3 嘉生：三個格式都要點開、動畫播完（自動打勾），才能到下一站 */
+    var SEEN = {}; try{ (JSON.parse(localStorage.getItem('kerf_u2_fmt') || '[]') || []).forEach(function(f){ SEEN[f] = 1; }); }catch(e){}
+    var prog = document.getElementById('fmtProg'), tmr = null;
+    function paintSeen(){
+      var n = 0; Array.prototype.forEach.call(row.children, function(c){ var on = !!SEEN[c.dataset.fmt]; c.classList.toggle('seen', on); if(on) n++; });
+      if(prog){ prog.textContent = n >= 3 ? '✓ 三種都看過了' : '已看 ' + n + '／3'; prog.classList.toggle('all', n >= 3); }
+      return n;
+    }
+    window.kerfFmtAll = function(){ return Object.keys(SEEN).length >= 3; };
+    paintSeen();
     row.addEventListener('click', function(e){
       var b = e.target.closest('[data-fmt]'); if(!b) return;
       Array.prototype.forEach.call(row.children, function(c){ c.setAttribute('aria-pressed', String(c === b)); });
       demo.setAttribute('data-fmt', ''); void demo.offsetWidth; demo.setAttribute('data-fmt', b.dataset.fmt);
       say.textContent = T[b.dataset.fmt];
+      var f = b.dataset.fmt; clearTimeout(tmr);
+      tmr = setTimeout(function(){
+        if(demo.getAttribute('data-fmt') !== f) return;
+        var was = window.kerfFmtAll(); SEEN[f] = 1; paintSeen();
+        try{ localStorage.setItem('kerf_u2_fmt', JSON.stringify(Object.keys(SEEN))); }catch(e){}
+        if(!was && window.kerfFmtAll() && window.KerfRoute && window.KerfRoute.refresh) window.KerfRoute.refresh();
+      }, f === 'svg' ? 1700 : 4600);
     });
   })();
 
@@ -4868,6 +4896,9 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   });
 
   wireStage('slide-unit-3', 'labViewBtn', function(){ return labScene; });
+  /* 12/3 嘉生：單元一、二的機台會慢慢自轉，加「俯視」固定視角，看清楚放白紙等動作 */
+  wireStage('slide-unit-1', 'u1ViewBtn', function(){ return u1Scene; });
+  wireStage('slide-unit-2', 'u2ViewBtn', function(){ return u2Scene; });
   loadSettingsIntoControls();
   setLabPhase('empty');
   renderLayerTable();
@@ -5225,7 +5256,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     function u3(){
       var r = route('unit-3'), lab = wbLab(), notes = lab.notes || {};
       var it = [one('讀完「任務」', r.brief0, 0), one('看完「木板 3mm・切割」影片', watched('U3-05'), 1, '#slide-unit-3 .video-slot-frame')];
-      it.push({ label:'任選一種組合，切出 6 次「剛好」', have:(lab.done || lab.skip) ? 6 : Math.min(6, lab.ok || 0), need:6, st:2 });
+      it.push({ label:'刻印、切割各切出 4 次「剛好」', have:(lab.done || lab.skip) ? 8 : Math.min(8, lab.ok || 0), need:8, st:2 });
       return it;
     }
     function u4p(){
@@ -5314,7 +5345,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         return [
           { t:'讀完這個單元要做什麼，按右下角「下一步」', done:!!r.brief0, st:0, leave:true },
           watchStep('unit-3', 1, 'U3-05', '木板 3mm・切割'),
-          { t:'白板實驗室：任選一種組合，切出 6 次「剛好」', sub:'最多的一種已剛好 ' + Math.min(6, lab.ok || 0) + ' / 6 次', done:!!(lab.done || lab.skip), st:2 }
+          { t:'白板實驗室：刻印、切割各切出 4 次「剛好」', sub:'刻印 ' + Math.min(4, lab.okE || 0) + ' / 4・切割 ' + Math.min(4, lab.okC || 0) + ' / 4', done:!!(lab.done || lab.skip), st:2 }
         ];
       },
       'unit-4':function(){
@@ -7793,15 +7824,15 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       stations:[
         { kind:'brief', name:'任務' },
         { kind:'video', name:'看實拍', need:'看完一支實拍影片（80%）', title:'同一件作品，兩種做法', sub:'切割和刻印的分工；SVG 和 JPG 刻出來差在哪。', desc:'看真機上切割和刻印的分工，以及 SVG、JPG 刻出來的差別。' },
-        { kind:'read', name:'學檔案', badge:READ, title:'機器讀的是線條', sub:'', desc:'向量和點陣、檔案格式、圖層：機器讀得懂什麼。', blocks:[0, 1, 2] },
+        { kind:'read', name:'學檔案', badge:READ, need:'點完 SVG、JPG、PNG 三種格式，看完動畫', gate:function(){ return !window.kerfFmtAll || window.kerfFmtAll(); }, title:'機器讀的是線條', sub:'', desc:'向量和點陣、檔案格式、圖層：機器讀得懂什麼。', blocks:[0, 1, 2] },
         { kind:'check', name:'練習與檢查', need:'勾完 4 項送出前檢查', free:true, badge:['t-check', '練習'], title:'判斷檔案是否能成功雷切', sub:'', desc:'判斷六個例子能不能用，再勾完送出前的檔案檢查。', blocks:[3, 4], done:'banner' }
       ] },
     'unit-3': { no:'03', title:'雷切機實驗室', next:'unit-4', prev:'unit-2',
-      q:'參數要怎麼調，才切得剛好、刻得剛好？', goal:'任選一種組合（材料 × 厚度 × 切割／刻印），切出 6 次「剛好」，就能進單元四；記得照圖表寫下結論。',
+      q:'參數要怎麼調，才切得剛好、刻得剛好？', goal:'刻印、切割各選一種組合（材料 × 厚度），各切出 4 次「剛好」，就能進單元四；記得照圖表寫下結論。',
       stations:[
         { kind:'brief', name:'任務' },
         { kind:'video', name:'看實拍', need:'看完一支實拍影片（80%）', title:'真機的三種結果', sub:'同一張板子、三組參數：看切不透、剛好、太焦長什麼樣。', desc:'真機上，同一張板子用三組參數切和刻，看三種結果長什麼樣。' },
-        { kind:'frame', name:'白板實驗室', need:'任選一種組合，切出 6 次「剛好」', free:true, title:'白板實驗室', sub:'任選一種組合，切出 6 次「剛好」', badge:['t-op', '操作區'], src:'wb/mission.html?lab=1', desc:'跟單元四一樣的操作面板：選板材、設圖層、放圖形、對焦、送出。不限板材，可以一直試。',
+        { kind:'frame', name:'白板實驗室', need:'刻印、切割各切出 4 次「剛好」', free:true, title:'白板實驗室', sub:'刻印、切割各切出 4 次「剛好」', badge:['t-op', '操作區'], src:'wb/mission.html?lab=1', desc:'跟單元四一樣的操作面板：選板材、設圖層、放圖形、對焦、送出。不限板材，可以一直試。',
           done:function(){ var l = wbLab(); return !!(l.done || l.skip); } }
       ] },
     'unit-4': { no:'04', title:'試著產出作品', next:null, prev:'unit-3',
@@ -8581,7 +8612,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     var mpPrev = el('button', 'mp-prev', '←'); mpPrev.type = 'button'; mpPrev.title = '上一站'; mpPrev.setAttribute('aria-label', '上一站');
     var mpNext = el('button', 'mp-next'); mpNext.type = 'button';
     mpPrev.addEventListener('click', function(){ go(state.cur - 1); });
-    // 單元三：剛好不到 6 次也能進單元四，但先由小切建議一次（看推薦影片／再試幾次／直接進）
+    // 單元三：刻印、切割還沒各 4 次剛好也能進單元四，但先由小切建議一次（看推薦影片／再試幾次／直接進）
     if(unitId === 'unit-3') mpNext.addEventListener('click', function(ev){
       if(state.cur < S.length - 1) return;
       var l = wbLab(); if(l.done || l.skip) return;
@@ -8750,7 +8781,8 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     }
 
     // 正式模式：走到下一站之前，前面的站都要完成（說明類的站離開就算完成）
-    function leaveDone(j){ return S[j].kind === 'map' || !!state.done[S[j].key] || (j === state.cur && (S[j].kind === 'brief' || S[j].kind === 'read')); }
+    function gateOk(j){ return !S[j].gate || S[j].gate(); }
+    function leaveDone(j){ return S[j].kind === 'map' || (!!state.done[S[j].key] && gateOk(j)) || (j === state.cur && (S[j].kind === 'brief' || (S[j].kind === 'read' && gateOk(j)))); }
     function reach(){
       if(TESTER) return S.length - 1;
       for(var j = 0; j < S.length - 1; j++){ if(!leaveDone(j)) return j; }
@@ -8790,7 +8822,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       if(i === state.cur) return;
       if(i > reach()){ lockCard(i); return; }
       if(S[state.cur] && S[state.cur].leave) S[state.cur].leave();
-      if(S[state.cur].kind === 'brief' || S[state.cur].kind === 'read') markDone(S[state.cur]);
+      if(S[state.cur].kind === 'brief' || (S[state.cur].kind === 'read' && gateOk(state.cur))) markDone(S[state.cur]);
       route.querySelectorAll('video').forEach(function(v){ v.pause(); });
       state.cur = i; save(); render(true);
       if(S[i].onEnter) S[i].onEnter();
@@ -8838,7 +8870,8 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     }
     if(U1M) setInterval(guideTick, 350);
     /* 12/2：紅箭頭「下一步點這裡」（單元一、二）。開頁籤、展開資訊圖：馬上出現；其他：停住 8 秒才出現。點對就換下一個／消失 */
-    if(unitId === 'unit-1' || unitId === 'unit-2'){
+    /* 12/3：單元三、四也要（右側頁籤）；影片正在播放時不出現 */
+    if(/^unit-[1-4]$/.test(unitId)){
       var kna = el('div', 'kn-arrow'); kna.hidden = true;
       kna.innerHTML = '<span class="kn-bub"></span><span class="kn-tip"></span>';
       document.body.appendChild(kna);
@@ -8853,15 +8886,31 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         }
         if(st.kind === 'video' && !open) return { sel:'.sf-tab-v', t:'', k:'v' + state.cur };
         if(st.kind !== 'video' && st.kind !== 'frame' && !open) return { sel:'.sf-tab-op', t:'', k:'o' + state.cur };
+        if(st.kind === 'frame'){
+          /* 實驗室／任務面板收起來了（例如手機上切割時自動收起）：切完、看完作品後，指回「✎ 操作」 */
+          if(route.classList.contains('sf-lab')) return null;
+          var wa = slide.querySelector('.wb-act'), fb = slide.querySelector('.labfb'), wf = slide.querySelector('.wb-frame');
+          if(wa && !wa.hidden) return null; if(fb && !fb.hidden) return null;
+          try{ var ks = wf && wf.contentWindow && wf.contentWindow.__kst && wf.contentWindow.__kst(); if(ks && ks.running) return null; }catch(e){}
+          return { sel:'.sf-tab-op', t:'', k:'f' + state.cur };
+        }
+        if(open && st.gate && !st.gate() && slide.querySelector('#fmtRow')){
+          var fb0 = slide.querySelector('#fmtRow').closest('.instr-block');
+          if(fb0 && fb0.classList.contains('acc') && !fb0.classList.contains('is-open')) return { sel:'#fmtHd', t:'', k:'ch' };
+          var fc = slide.querySelector('#fmtRow .format-chip:not(.seen)'); if(fc) return { sel:'#fmtRow .format-chip[data-fmt="' + fc.dataset.fmt + '"]', t:'', k:'c' + fc.dataset.fmt };
+        }
         if(open && leaveDone(state.cur) && state.cur < S.length - 1) return { sel:'.mp-next', t:'', k:'n' + state.cur };
         return null;
       }
       function knLabel(w){
         var en = knEn(), s = w.sel;
+        if(s.indexOf('sf-tab-op') >= 0 && w.k.charAt(0) === 'f') return en ? 'Open the controls here' : '點這裡打開操作面板';
         if(s.indexOf('sf-tab-op') >= 0) return en ? 'Start here' : '從這裡開始';
         if(s.indexOf('sf-tab-v') >= 0) return en ? 'Watch the demo first' : '先看示範影片';
         if(s.indexOf('xpl-toggle') >= 0) return /收合/.test(w.t) ? (en ? 'Tap to put it back' : '點這裡收合') : (en ? 'Tap to see the parts' : '點這裡看零件');
         if(s.indexOf('mp-next') >= 0) return en ? 'Next station' : '按這裡到下一站';
+        if(s === '#fmtHd') return en ? 'Open "File formats"' : '打開「檔案格式」';
+        if(s.indexOf('fmt-chip') >= 0 || s.indexOf('format-chip') >= 0) return en ? 'Tap this format' : '點這個格式看動畫';
         if(s.indexOf('video-slot') >= 0) return en ? 'Play the demo' : '點播放看示範';
         return en ? 'Tap here' : '點這裡';
       }
@@ -8874,7 +8923,13 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
         var ki = document.getElementById('kintro'); if(ki && !ki.hidden) return true;
         if(document.body.classList.contains('m3d-on')) return true;
         var dp = document.getElementById('progressDrawer'); if(dp && dp.classList.contains('is-open')) return true;
+        if(knPlaying()) return true;
         return false;
+      }
+      function knPlaying(){
+        var vs = Array.prototype.slice.call(document.querySelectorAll('video'));
+        Array.prototype.forEach.call(document.querySelectorAll('iframe'), function(f){ try{ if(f.contentDocument) vs = vs.concat(Array.prototype.slice.call(f.contentDocument.querySelectorAll('video'))); }catch(e){} });
+        return vs.some(function(v){ return !v.paused && !v.ended && v.readyState > 2; });
       }
       function knTick(){
         var w = knBlocked() ? null : knWant();
@@ -9072,10 +9127,10 @@ window.KERF_INTRO = {
     ea:'Compare cutting vs engraving and SVG vs JPG results in real footage; learn vector vs raster, file formats and layers; judge six sample files and complete the pre-send check.',
     eb:'Tell files the machine can read from those it can\'t; set cut and engrave layers by process.',
     ec:'Files are the machine\'s input. Unit 3\'s test cuts and Unit 4\'s tasks both rely on the file judgment from this unit.' },
-  'unit-3':{ a:'觀看真機在同一張板材上的三種結果；在白板實驗室調整功率與速度、反覆試切，任選一種組合切出 6 次剛好，並把合理範圍寫成自己的結論筆記。',
+  'unit-3':{ a:'觀看真機在同一張板材上的三種結果；在白板實驗室調整功率與速度、反覆試切，刻印和切割各切出 4 次剛好，並把合理範圍寫成自己的結論筆記。',
     b:'功率、速度與板材厚度如何影響加工結果；從試切結果判斷參數該往哪個方向調整。',
     c:'本單元為模擬練習，可不限次數試切。寫下的參數結論會出現在單元四的功率、速度滑桿下面，作為正式任務的設定依據。',
-    ea:'Watch three results from the real machine on one sheet; in the whiteboard lab, adjust power and speed and test repeatedly; get 6 just-right cuts in any one combo and write the good range into your own notes.',
+    ea:'Watch three results from the real machine on one sheet; in the whiteboard lab, adjust power and speed and test repeatedly; get 4 just-right results for both engraving and cutting and write the good range into your own notes.',
     eb:'How power, speed and sheet thickness shape the result; which way to adjust settings based on a test cut.',
     ec:'This unit is a simulation with unlimited test cuts. The conclusions written here appear under the power and speed sliders in Unit 4 as the basis for the real tasks.' },
   'unit-4':{ a:'選擇一張任務卡，自行決定板材、圖層與參數，完成對焦與加工。每張任務卡限 3 片板材，任務中不提供提示；完成後查看任務報告，並觀看真機完整製作流程。',
@@ -9085,10 +9140,10 @@ window.KERF_INTRO = {
     eb:'Combine the routine, files and settings from the first three units to complete a piece independently.',
     ec:'Simulates a full real-machine session and checks whether the first three units are enough for real operation.' }
 };
-/* 單元三 → 單元四：剛好不到 6 次時，小切建議一次，不硬擋 */
+/* 單元三 → 單元四：刻印、切割還沒各 4 次剛好時，小切建議一次，不硬擋 */
 window.kerfSoftGate = function(l, go){
   var en = document.documentElement.getAttribute('data-lang') === 'en';
-  var log = l.log || [], n = l.ok || 0;   /* l.ok＝切出過剛好的組合數（最多 6） */
+  var log = l.log || [], ne = l.okE || 0, nc = l.okC || 0;   /* 12/3：刻印、切割各要 4 次剛好 */
   var V = { 'wood-engrave':['U3-01','木板 3mm・刻印'], 'acrylic-engrave':['U3-06','壓克力 5mm・刻印'], 'wood-cut':['U3-05','木板 3mm・切割'], 'acrylic-cut':['U3-07','壓克力 5mm・切割'] };
   var bad = {}; log.forEach(function(r){ if(r.cls !== 'ok'){ var k = r.mat + '-' + r.mode; bad[k] = (bad[k] || 0) + 1; } });
   var wk = Object.keys(bad).sort(function(a, b){ return bad[b] - bad[a]; })[0], wv = wk && V[wk];
@@ -9097,7 +9152,7 @@ window.kerfSoftGate = function(l, go){
   if(!box){ box = document.createElement('div'); box.id = 'ksoft'; box.className = 'kintro'; document.body.appendChild(box); }
   var T = function(zh, e){ return en ? e : zh; };
   box.innerHTML = '<div class="kintro-card" role="dialog" aria-modal="true"><div class="kintro-head"><svg class="kintro-m" viewBox="0 0 170 200" aria-hidden="true"><use href="#kMascot"/></svg><div><span class="mono kintro-no">UNIT 03 → 04</span><b>' + T('小切的建議', 'A tip from Kerf') + '</b></div></div>' +
-    '<div class="kintro-body"><div class="kin-sec"><span class="kin-l">' + T('剛好', 'Just right') + '</span><p>' + T('目前切得最多的一種組合，剛好了 ' + n + ' 次。建議做到 6 次再進單元四。', '"Just right" so far: ' + n + '. Aim for 6 before Unit 4.') + '</p></div>' +
+    '<div class="kintro-body"><div class="kin-sec"><span class="kin-l">' + T('剛好', 'Just right') + '</span><p>' + T('目前刻印剛好 ' + ne + ' 次、切割剛好 ' + nc + ' 次。單元四會同時用到刻印和切割，建議兩種都做到 4 次再進單元四。', '"Just right" so far: engraving ' + ne + ', cutting ' + nc + '. Unit 4 uses both, so aim for 4 of each first.') + '</p></div>' +
     (wv ? '<div class="kin-sec"><span class="kin-l">' + T('最常失敗', 'Most misses') + '</span><p>' + T(M[wk] + '（' + bad[wk] + ' 次沒剛好）。推薦先看實拍「' + wv[1] + '」，比對三種結果再試。', M[wk] + ' (' + bad[wk] + ' misses). Watch the footage "' + wv[1] + '" and compare the three results.') + '</p></div>' : '') +
     '</div><p class="kintro-end">' + T('直接進單元四也可以，之後隨時能回來練習。', 'You can go on to Unit 4 now and come back to practise any time.') + '</p>' +
     '<div class="kintro-acts" style="flex-wrap:wrap">' + (wv ? '<button type="button" data-a="v">▶ ' + T('看推薦影片', 'Watch footage') + '</button>' : '') +
@@ -9200,7 +9255,7 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
         w(VD, { s:'點選右側「影片」，觀看實拍結果', sen:'Tap "Videos" on the right to see real results' }),
         w(OP, { s:'點選右側「操作」，打開白板實驗室', sen:'Tap "Controls" on the right to open the lab' }),
         w(ST, { s:'按「送出」後，在雷切機上觀察切割結果', sen:'After Send, watch the result on the laser cutter' }),
-        w(NX, { s:'任選一種組合切出 6 次剛好，解鎖單元四', sen:'Get 6 just-right cuts in any one combo to unlock Unit 4' }) ],
+        w(NX, { s:'刻印、切割各切出 4 次剛好，解鎖單元四', sen:'Get 4 just-right results for both engraving and cutting to unlock Unit 4' }) ],
       'unit-4':[
         { sel:p + '> .slide-stage', t:'單元四：試著產出作品', en:'Unit 4: Make a Piece', s:'獨立完成一件作品', sen:'Make a piece on your own' },
         w(OP, { s:'點選右側「操作」，選擇任務卡', sen:'Tap "Controls" on the right to pick a mission card' }),
@@ -9469,8 +9524,8 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
       return g + '</g>'; },
     six: function(){ var g = '<rect x="20" y="30" width="110" height="100" rx="8" fill="#FFFDF6" stroke="' + INK + '" stroke-width="2.5"/>';
       for(var i = 0; i < 4; i++) g += '<path class="ka-pop" style="animation-delay:' + (0.3 + i * .25).toFixed(2) + 's" d="M34 ' + (52 + i * 20) + ' h' + (60 + (i % 2) * 20) + '" stroke="#9A9385" stroke-width="5" stroke-linecap="round"/>';
-      for(var j = 0; j < 6; j++){ var x = 150 + (j % 3) * 28, y = 56 + Math.floor(j / 3) * 34; g += '<circle class="ka-pop" style="animation-delay:' + (1.3 + j * .3).toFixed(2) + 's" cx="' + x + '" cy="' + y + '" r="11" fill="' + GREEN + '" stroke="' + INK + '" stroke-width="2"/>'; }
-      return g + '<g class="ka-pop" style="animation-delay:3.2s"><text x="178" y="142" text-anchor="middle" font-size="12" font-weight="900" fill="' + INK + '">一種切出 6 次剛好 → 單元四</text></g>'; },
+      for(var j = 0; j < 8; j++){ var x = 146 + (j % 4) * 22, y = 56 + Math.floor(j / 4) * 34; g += '<circle class="ka-pop" style="animation-delay:' + (1.3 + j * .22).toFixed(2) + 's" cx="' + x + '" cy="' + y + '" r="9" fill="' + GREEN + '" stroke="' + INK + '" stroke-width="2"/>'; }
+      return g + '<g class="ka-pop" style="animation-delay:3.2s"><text x="150" y="142" text-anchor="middle" font-size="10.5" font-weight="900" fill="' + INK + '">刻印、切割各 4 次剛好 → 單元四</text></g>'; },
     order: function(){ return '<g class="ka-slideL"><rect x="30" y="18" width="180" height="128" rx="10" fill="#FFFDF6" stroke="' + INK + '" stroke-width="2.5"/><text x="44" y="40" font-size="11" font-weight="900" fill="#5E594E" font-family="JetBrains Mono,monospace">J-0417</text><text x="44" y="58" font-size="14" font-weight="900" fill="' + INK + '">工單</text>' +
       '<rect x="44" y="70" width="96" height="60" rx="4" fill="none" stroke="' + RED + '" stroke-width="3" stroke-dasharray="7 5"/><polygon points="' + pts(star(76, 100, 12)) + '" fill="' + BLUE + '"/><polygon points="' + pts(star(108, 100, 12)) + '" fill="' + BLUE + '"/>' +
       '<rect x="152" y="96" width="46" height="14" rx="2" fill="#D9A866" stroke="' + INK + '" stroke-width="2"/><text x="175" y="126" text-anchor="middle" font-size="10" font-weight="800" fill="' + INK + '">3 mm</text></g>'; },
@@ -9550,7 +9605,7 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
       { say:'每試切一次，圖表上就多一個點：藍色不夠、綠色剛好、橘色太多。綠點聚在哪，剛好的範圍就在哪。', art:'chart' },
       { say:'兩種材料、兩種厚度、切割和刻印，共有六種組合，每一種都有自己的一張圖表。你可以任選一種來練。', art:'combos' },
       { say:'把你自己試出來的結果，整理成一份屬於你的結論筆記。單元四操作時可以拿來參考，會更容易過關。', art:'note' },
-      { say:'在你選的那一種切出 6 次剛好，就能進單元四！記得照圖表把合理值寫進筆記，任務會更輕鬆。', art:'six' }
+      { say:'刻印和切割各切出 4 次剛好，就能進單元四！記得照圖表把合理值寫進筆記，任務會更輕鬆。', art:'six' }
     ],
     'unit-4':[
       { say:'最後一關！你要接一張工單，自己從頭做出一件作品。', art:'order' },
@@ -9707,6 +9762,9 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 .k-globe[hidden]{display:none;}
 .xpl-bar.kg-dodge{top:56px!important;}
 .stage-view-btn.kg-dodge{top:96px!important;}
+.stage-view-btn.svb-u12{top:auto;bottom:14px;right:auto;left:12px;}
+.stage-view-btn.svb-u12.kg-dodge{top:auto!important;}
+@media (max-width:700px){.stage-view-btn.svb-u12{top:64px;bottom:auto;min-height:38px;padding:0 12px;}.stage-view-btn.svb-u12.kg-dodge{top:64px!important;}}
 .k-globe:hover{background:#F7D84A;}
 .k-globe svg{flex:none;}
 @media (max-width:600px){ .k-globe{height:30px;padding:0 9px 0 7px;font-size:.74rem;} }
