@@ -3,16 +3,25 @@
 (function(){
   var W = 900, H = 600, CELL = 6, PX_PER_MM = 3;
 
-  /* 參數範圍（示意數值；木板刻印「剛好」取自實測 25% / 150 mm/s；切割速度 1–100 mm/s（超過 25 通常就切不透）、功率超過 70% 會跳警告） */
+  /* 參數範圍：依嘉生 12/2 實機實測（一次只改一個變因）校正。
+     木板 3mm 刻印：太淺 40/200、剛好 25/150、太深 75/50
+     木板 3mm 切割：未切透 45/150、剛好 45/5、太焦 85/5
+     壓克力 5mm 刻印：太淺 25/200、剛好 25/150、太深 50/150
+     壓克力 5mm 切割：未切透 55/100、剛好 55/5、太焦 85/5
+     判斷值 e = 功率 ÷ 速度^ALPHA（網站不教公式，只用來判斷）；刻印對速度較敏感，ALPHA 取 2。
+     切割的範圍以 3mm 為基準，依厚度等比放大（木板 5mm、壓克力 3mm 為推估）。 */
+  var ALPHA = { engrave:2, cut:1 };
   var OK = {
-    wood:    { engrave:[0.12, 0.25], cut:[3, 7] },
-    acrylic: { engrave:[0.25, 0.5],  cut:[2.0, 3.3] }   // 嘉生 12/1：壓克力切割約功率 55–60%、速度 20–25 mm/s
+    wood:    { engrave:[0.00105, 0.0025], cut:[6, 13] },
+    acrylic: { engrave:[0.0008, 0.0019],  cut:[4.5, 8.4] }
   };
   function classify(mat, mode, power, speed, focus, th){
-    var e = power / speed * (focus == null ? 1 : focus), r0 = OK[mat][mode];
+    var e = power / Math.pow(speed, ALPHA[mode]) * (focus == null ? 1 : focus), r0 = OK[mat][mode];
     var k = (mode === 'cut' && th) ? th / 3 : 1, r = [r0[0] * k, r0[1] * k];
     return { e:e, cls: e < r[0] ? 'low' : (e > r[1] ? 'high' : 'ok') };
   }
+  /* 某個速度下「剛好」的功率範圍 */
+  function powerAt(r, speed, mode){ var m = Math.pow(speed, ALPHA[mode]); return [r[0] * m, r[1] * m]; }
   var LABEL = {
     engrave:{ low:'太淺', ok:'適中', high:'太深・焦黑' },
     cut:    { low:'沒切透', ok:'剛好', high:'太焦' }
@@ -375,5 +384,5 @@
     return n;
   };
 
-  window.Kerf = { Board:Board, classify:classify, label:label, OK:OK, W:W, H:H, PX_PER_MM:PX_PER_MM };
+  window.Kerf = { Board:Board, classify:classify, label:label, OK:OK, ALPHA:ALPHA, powerAt:powerAt, W:W, H:H, PX_PER_MM:PX_PER_MM };
 })();

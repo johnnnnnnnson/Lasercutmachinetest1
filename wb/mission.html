@@ -458,7 +458,7 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
   var GSP = 'linear-gradient(90deg,#2E9E62 0%,#2E9E62 17%,#F2C230 24%,#D2392B 40%,#D2392B 100%)';
   /* 刻印（嘉生 12/1，之後實機再校）：功率超過 50% 容易焦黑糊掉；速度低於 150 mm/s 太慢。滑桿：功率 5–100、速度 20–400 */
   var GPWE = 'linear-gradient(90deg,#2E9E62 0%,#2E9E62 35%,#F2C230 47%,#D2392B 60%,#D2392B 100%)';
-  var GSPE = 'linear-gradient(90deg,#D2392B 0%,#D2392B 14%,#F2C230 30%,#2E9E62 40%,#2E9E62 100%)';
+  var GSPE = 'linear-gradient(90deg,#D2392B 0%,#D2392B 8%,#F2C230 14%,#F2C230 20%,#2E9E62 26%,#2E9E62 100%)';
   function pwWarn(l){ return l.act === 'cut' ? (l.pw > 70 ? '⚠ 功率超過 70%：容易太焦，機器也容易過熱' : '') : (l.act === 'engrave' && l.pw > 50 ? '⚠ 刻印功率超過 50%：容易焦黑、糊掉' : ''); }
   function range(l){ return l.act === 'cut' ? { min:1, max:100, step:1 } : { min:20, max:400, step:5 }; }
   function styleLayers(){ layers.forEach(function(l){ l.color = l.act === 'cut' ? '#D2392B' : l.act === 'engrave' ? '#2F6FE0' : '#8C8577'; B.layerStyle[l.id] = { c:l.color, dash:l.act === 'cut' ? [8, 6] : null }; }); B.redrawSketch(); }
@@ -713,7 +713,7 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
   var viewK = null, lastLive = null;
   function curKey(){ var lv = liveKey(); if(lv !== lastLive){ lastLive = lv; viewK = null; } return viewK || lv; }
   function kParts(k){ for(var i = 0; i < COMBOS.length; i++){ var c = COMBOS[i]; if(keyOf(c[0], c[1], c[2]) === k) return c; } return COMBOS[0]; }
-  function okRange(k){ var c = kParts(k), r = K.OK[c[0]][c[2]], m = c[2] === 'cut' ? c[1] / (c[0] === 'wood' ? 3 : 5) : 1; return [r[0] * m, r[1] * m]; }
+  function okRange(k){ var c = kParts(k), r = K.OK[c[0]][c[2]], m = c[2] === 'cut' ? c[1] / 3 : 1; return [r[0] * m, r[1] * m]; }
   function syncOk(){ var o = $('okC'), dn = doneNow(); o.textContent = dn ? '✓ 可以進單元四' : '刻印 ' + bestOf('engrave') + ' / ' + NEED + '・切割 ' + bestOf('cut') + ' / ' + NEED; o.classList.toggle('full', dn); $('allDone').hidden = !dn; comboTable(); }
   function goals(){
     $('goals').innerHTML = COMBOS.map(function(c){ var k = keyOf(c[0], c[1], c[2]), n = lab.notes[k];
@@ -755,8 +755,8 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
       g += '<text class="zl" x="' + Math.round(Math.max(L + 40, Math.min(W - Rr - 40, top[0]))) + '" y="' + Math.round(Math.max(T + 10, top[1] - 16)) + '" text-anchor="middle" fill="var(--green)" font-weight="900">你的剛好範圍</text>';
     }
     if(lab.notes[k]){ var r = okRange(k), poly = [], v;
-      for(v = rg.min; v <= rg.max; v += (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, r[0] * v))]);
-      for(v = rg.max; v >= rg.min; v -= (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, r[1] * v))]);
+      for(v = rg.min; v <= rg.max; v += (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, K.powerAt(r, v, c[2])[0]))]);
+      for(v = rg.max; v >= rg.min; v -= (rg.max - rg.min) / 40) poly.push([X(v), Y(Math.min(100, K.powerAt(r, v, c[2])[1]))]);
       g += '<polygon points="' + poly.map(function(p){ return p.join(','); }).join(' ') + '" fill="rgba(35,134,90,.14)" stroke="rgba(35,134,90,.85)" stroke-width="2" stroke-dasharray="6 4"/>';
       var mid = poly[Math.floor(poly.length / 4)]; g += '<text class="zl" x="' + Math.round(Math.min(W - Rr - 50, mid[0] + 6)) + '" y="' + Math.round(Math.max(T + 22, mid[1] - 6)) + '" fill="rgba(35,134,90,1)" font-weight="900">合理區間（參考）</text>';
       var n = lab.notes[k]; g += '<line x1="' + X(n.s) + '" x2="' + X(n.s) + '" y1="' + Y(n.a) + '" y2="' + Y(n.b) + '" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>'; }
@@ -775,7 +775,7 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
     if(pts.length < 3 || !pts.some(function(p){ return p.cls === 'ok'; })){ say('先試切至少 3 次，其中一次要剛好', false); return; }
     var rg = RANGE[c[2]];
     if(!(s0 >= rg.min && s0 <= rg.max) || !(a > 0) || !(b > 0) || a > b){ say('速度和功率範圍填完整', false); return; }
-    var r = okRange(k), lo = r[0] * s0, hi = r[1] * s0;
+    var r = okRange(k), pr = K.powerAt(r, s0, c[2]), lo = pr[0], hi = pr[1];
     if(lo > 100){ say('這個速度下，功率開到 100% 也不夠，選慢一點的速度', false); return; }
     hi = Math.min(100, hi);
     var tol = Math.max(3, (hi - lo) * 0.2), cover = (Math.min(b, hi) - Math.max(a, lo)) / (hi - lo);
