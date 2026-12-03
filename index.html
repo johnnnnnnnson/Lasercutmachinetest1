@@ -9362,11 +9362,30 @@ html[data-lang="en"] .kin-l{font-size:.74rem;}
   addEventListener('keydown', function(e){ if(box.hidden) return; if(e.key === 'Escape'){ k = list.length; show(); } else if(e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' '){ e.preventDefault(); k++; show(); } });
   var sb = document.getElementById('introStartBtn');
   /* 12/2 嘉生：第一次進網站 → 一進單元一就先播小切導覽動畫；按「開始導覽」才接總導覽＋單元一介面導覽；按「略過」兩個都不跑 */
+  /* 12/3 嘉生：總導覽＋單元導覽合成一套，第一次只跑一次，不重複 */
+  function FIRST(u){
+    var T0 = TOTAL(), U0 = UNIT(u), p = '#slide-' + u + ' ';
+    function by(L, s){ for(var i = 0; i < L.length; i++) if(L[i].sel && L[i].sel.indexOf(s) >= 0) return L[i]; return null; }
+    function w(o, x){ return o ? Object.assign({}, o, x || {}) : null; }
+    var u1 = u === 'unit-1';
+    var L = [
+      w(U0[0], { s:(U0[0] && U0[0].s ? U0[0].s + '\n' : '') + '拖曳旋轉，觀察雷切機', sen:(U0[0] && U0[0].sen ? U0[0].sen + '\n' : '') + 'Drag to rotate and look around' }),
+      by(U0, '.xpl-toggle') || by(T0, '.xpl-toggle'),
+      by(U0, '.sf-tab-op') || by(T0, '.sf-tabs'),
+      w(by(T0, '.route-panel'), u1 ? { s:'依序完成五格準備，點選 🔒 查看解鎖方式', sen:'Finish the five steps in order; tap 🔒 to see how to unlock' } : null),
+      by(T0, '.mp-ring'),
+      by(U0, '.mp-next') || by(T0, '.mp-next'),
+      by(T0, '.mp-unit'),
+      by(T0, '#helperBtn')
+    ].filter(Boolean);
+    var ex = window.KerfRoute && window.KerfRoute.guide ? window.KerfRoute.guide(u) : [];
+    return L.concat(ex || []);
+  }
   function firstRun(){
     var u = curUnit() || 'unit-1';
     mark('kerf_ut_' + u);
     ready('#slide-' + u + ' > .slide-stage', function(){
-      intro(u, function(){ startTotal(function(){ setTimeout(function(){ var ex = window.KerfRoute && window.KerfRoute.guide ? window.KerfRoute.guide(u) : []; spot(UNIT(u).concat(ex || [])); }, 300); }); },
+      intro(u, function(){ ready('#slide-' + u + ' > .slide-stage', function(){ spot(FIRST(u), function(){ mark('kerf_tour_done'); }); }); },
         function(){ mark('kerf_tour_done'); });
     });
   }
