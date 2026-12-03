@@ -2306,8 +2306,8 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   try{ localStorage.removeItem(MODE_KEY); }catch(e){}   /* 12/1：拿掉測試者模式，一律正式版 */
   if(REVIEW) document.addEventListener('DOMContentLoaded', function(){
     var t = document.createElement('div'); t.id = 'kReviewTag';
-    t.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:99990;background:#1F1D1A;color:#F7D84A;font:900 12px/1 "Noto Sans TC",system-ui,sans-serif;padding:6px 10px;border-radius:999px;pointer-events:none;letter-spacing:.04em;opacity:.9';
-    function lbl(){ t.textContent = document.documentElement.getAttribute('data-lang') === 'en' ? 'Preview mode · all units open' : '檢視模式・全部單元已開放'; }
+    t.style.cssText = 'position:fixed;right:10px;top:9px;z-index:99990;background:rgba(31,29,26,.45);color:#fff;font:700 10px/1 "Noto Sans TC",system-ui,sans-serif;padding:3px 7px;border-radius:999px;pointer-events:none;letter-spacing:.04em';
+    function lbl(){ t.textContent = document.documentElement.getAttribute('data-lang') === 'en' ? 'Preview mode' : '檢視模式'; }
     lbl(); document.body.appendChild(t); setInterval(lbl, 1500);
   });
   var TESTER = SITE_MODE === 'test';
@@ -8651,7 +8651,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     }, true);
     /* 12/3 第 9 點：單元四最後一站按「下一步」→ 破關結算畫面（恭喜＋參數筆記摘要＋單元四作品），只有「回封面」 */
     if(unitId === 'unit-4') mpNext.addEventListener('click', function(ev){
-      if(state.cur < S.length - 1 || !wbReport()) return;
+      if(state.cur < S.length - 1 || (!wbReport() && !window.TESTER)) return;   /* 12/3：檢視模式不需做完任務也看得到結算畫面 */
       ev.stopImmediatePropagation(); ev.preventDefault(); if(window.kerfEnding) window.kerfEnding(); else goUnit('home');
     }, true);
     mpNext.addEventListener('click', function(){
