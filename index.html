@@ -2300,8 +2300,16 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
   /* ---- site mode: 'test' = 測試者（無視關卡、隨時跳到任何地方）, 'official' = 正式（照進度條和系統指示走）.
      Remembered per device; switching reloads the page so every part starts in the right mode. ---- */
   var MODE_KEY = 'kerf_site_mode';
-  var SITE_MODE = 'official';
+  /* 12/3：評審網址（網址後面加 ?review=1）＝全部單元打開；一般網址照順序解鎖 */
+  var REVIEW = /[?&]review=1(&|$)/.test(location.search);
+  var SITE_MODE = REVIEW ? 'test' : 'official';
   try{ localStorage.removeItem(MODE_KEY); }catch(e){}   /* 12/1：拿掉測試者模式，一律正式版 */
+  if(REVIEW) document.addEventListener('DOMContentLoaded', function(){
+    var t = document.createElement('div'); t.id = 'kReviewTag';
+    t.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:99990;background:#1F1D1A;color:#F7D84A;font:900 12px/1 "Noto Sans TC",system-ui,sans-serif;padding:6px 10px;border-radius:999px;pointer-events:none;letter-spacing:.04em;opacity:.9';
+    function lbl(){ t.textContent = document.documentElement.getAttribute('data-lang') === 'en' ? 'Reviewer mode · all units open' : '評審模式・全部單元已開放'; }
+    lbl(); document.body.appendChild(t); setInterval(lbl, 1500);
+  });
   var TESTER = SITE_MODE === 'test';
   window.TESTER = TESTER;   // other script blocks (route, intro, unit 1 flow) read this too
   document.documentElement.setAttribute('data-site-mode', SITE_MODE);
