@@ -2359,7 +2359,7 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
       }
       window._tuArm = null;
       var OWN = { '1':['kerf_unit1_flow','kerf_unit1_parts','kerf_u1map'], '2':['kerf_unit2_checklist','kerf_fc_answered'],
-        '3':['kerf_lab_attempts','kerf_unit3_reflection','kerf_wb_lab'], '4':['kerf_unit4_done','kerf_unit4_mission','kerf_wbtask','kerf_wb_report'] };
+        '3':['kerf_lab_attempts','kerf_unit3_reflection','kerf_wb_lab'], '4':['kerf_unit4_done','kerf_unit4_mission','kerf_wbtask','kerf_wb_report','kerf_wb_stats','kerf_wb_photo'] };
       try{
         (OWN[n] || []).concat(['kerf_route_' + uid, 'kerf_ut_' + uid]).forEach(function(k){ localStorage.removeItem(k); });
         var del = [];
@@ -5262,24 +5262,51 @@ html[data-skin="sketch"] .rv-item[aria-current="true"]{background:var(--hl);}
     }
     window.kerfEnding = function(){
     var old = document.getElementById('kEnd'); if(old) old.remove();
-    var NM = { 'wood-engrave':'木板・刻印', 'acrylic-engrave':'壓克力・刻印', 'wood3-cut':'木板 3mm・切割', 'wood5-cut':'木板 5mm・切割', 'acrylic3-cut':'壓克力 3mm・切割', 'acrylic5-cut':'壓克力 5mm・切割' };
-    var n = wbLab().notes || {}, ks = Object.keys(NM).filter(function(k){ return n[k]; });
+    var en = document.documentElement.getAttribute('data-lang') === 'en', T = function(zh, e){ return en ? e : zh; };
+    var NM = { 'wood-engrave':['木板・刻印','Wood · engrave'], 'acrylic-engrave':['壓克力・刻印','Acrylic · engrave'], 'wood3-cut':['木板 3mm・切割','Wood 3mm · cut'], 'wood5-cut':['木板 5mm・切割','Wood 5mm · cut'], 'acrylic3-cut':['壓克力 3mm・切割','Acrylic 3mm · cut'], 'acrylic5-cut':['壓克力 5mm・切割','Acrylic 5mm · cut'] };
+    var lab = wbLab(), n = lab.notes || {}, ks = Object.keys(NM).filter(function(k){ return n[k]; });
+    var log = lab.log || [], okN = log.filter(function(r){ return r.cls === 'ok'; }).length, missN = log.length - okN;
+    var tasks = 0; try{ tasks = Object.keys(JSON.parse(localStorage.getItem('kerf_wbtask') || '{}')).length; }catch(e){}
     var ph = null; try{ ph = JSON.parse(localStorage.getItem('kerf_wb_photo') || 'null'); }catch(e){}
     var ov = document.createElement('div'); ov.id = 'kEnd'; ov.className = 'kend';
-    var c = document.createElement('div'); c.className = 'kend-c'; ov.appendChild(c);
-    var h = document.createElement('div'); h.className = 'kend-h'; h.innerHTML = '<span class="kend-ic">🎉</span><b>恭喜破關！</b><span>四個單元都完成了：從開機、檔案、找參數，到自己做出一件作品。</span>'; c.appendChild(h);
-    var row = document.createElement('div'); row.className = 'kend-row'; c.appendChild(row);
-    var w = document.createElement('div'); w.className = 'kend-box'; w.innerHTML = '<div class="kend-l">單元四作品</div>';
-    if(ph && ph.img && /^data:image\/png;base64,/.test(ph.img)){ var im = document.createElement('img'); im.src = ph.img; im.alt = '單元四切下來的作品'; w.appendChild(im); var cap = document.createElement('div'); cap.className = 'kend-cap'; cap.textContent = ph.name || ''; w.appendChild(cap); }
-    else { var e0 = document.createElement('div'); e0.className = 'kend-cap'; e0.textContent = '這次沒有切下來的作品照片'; w.appendChild(e0); }
-    row.appendChild(w);
-    var nb = document.createElement('div'); nb.className = 'kend-box'; nb.innerHTML = '<div class="kend-l">我的參數筆記</div>';
-    if(ks.length){ var ul = document.createElement('ul'); ks.forEach(function(k){ var li = document.createElement('li'); var a = document.createElement('span'); a.textContent = NM[k]; var b = document.createElement('b'); b.textContent = n[k].s + ' mm/s：' + n[k].a + '～' + n[k].b + '%'; li.appendChild(a); li.appendChild(b); ul.appendChild(li); }); nb.appendChild(ul); }
-    else { var e1 = document.createElement('div'); e1.className = 'kend-cap'; e1.textContent = '還沒有寫結論；回單元三的實驗室可以補寫。'; nb.appendChild(e1); }
-    var tip = document.createElement('div'); tip.className = 'kend-cap'; tip.textContent = '上真機時，把這些數字當起點，一次只改一個變因。'; nb.appendChild(tip);
-    row.appendChild(nb);
-    var go = document.createElement('button'); go.type = 'button'; go.className = 'kend-go'; go.textContent = '回封面'; c.appendChild(go);
-    go.addEventListener('click', function(){ ov.remove(); location.hash = '#/'; });
+    var conf = document.createElement('div'); conf.className = 'kend-conf'; conf.setAttribute('aria-hidden', 'true');
+    var CC = ['#F7D84A', '#D2392B', '#3B7DD8', '#2E9E6B', '#1F1D1A', '#E8A33D'];
+    for(var i = 0; i < 46; i++){ var q = document.createElement('i'); q.style.left = (Math.random() * 100) + '%'; q.style.background = CC[i % CC.length]; q.style.animationDelay = (Math.random() * 1.6) + 's'; q.style.animationDuration = (2.6 + Math.random() * 2) + 's'; q.style.transform = 'rotate(' + Math.round(Math.random() * 360) + 'deg)'; if(i % 3 === 0) q.style.borderRadius = '50%'; conf.appendChild(q); }
+    ov.appendChild(conf);
+    var c = document.createElement('div'); c.className = 'kend-c'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); ov.appendChild(c);
+    var MK = {}; log.forEach(function(r){ MK[r.mat + (r.th || (r.mat === 'wood' ? 3 : 5)) + r.mode] = 1; });
+    var mats = {}, modes = {}; log.forEach(function(r){ mats[r.mat] = 1; modes[r.mode] = 1; });
+    var combos = Object.keys(MK).length, rate = log.length ? Math.round(okN / log.length * 100) : 0;
+    var ws = {}; try{ ws = JSON.parse(localStorage.getItem('kerf_wb_stats') || '{}') || {}; }catch(e){}
+    var errs = ws.errs || 0, best = 0; Object.keys(ws.pass || {}).forEach(function(k){ var v = (ws.sheets || {})[k]; if(v && (!best || v < best)) best = v; });
+    var R;
+    if(best === 1 && errs <= 1) R = [T('一次到位・雷切職人', 'Spot on · Laser artisan'), T('單元四第 1 片板材就合格，操作流程也很穩。單元三的 ' + log.length + ' 次試切，讓你一刀到位。', 'Your Unit 4 job passed on the first sheet, with a steady workflow. ' + log.length + ' test cuts in Unit 3 got you there.')];
+    else if(best >= 2 || (log.length >= 15 && rate < 40)) R = [T('越挫越勇・逆轉工匠', 'Comeback maker'), T('單元三試錯 ' + missN + ' 次，最後切對 ' + okN + ' 次' + (best ? '；單元四第 ' + best + ' 片板材合格' : '') + '。每一次錯，都是下一次切對的理由。', missN + ' misses and ' + okN + ' just-right cuts in Unit 3' + (best ? '; Unit 4 passed on sheet ' + best : '') + '. Every miss is a reason the next cut lands.')];
+    else if(log.length >= 20) R = [T('實驗狂熱・參數研究員', 'Parameter researcher'), T('單元三試了 ' + log.length + ' 次，比較了 ' + combos + ' 種組合。試得越多，手感越準。', log.length + ' test cuts across ' + combos + ' combinations in Unit 3. The more you test, the sharper your feel.')];
+    else if(mats.wood && mats.acrylic && modes.cut && modes.engrave) R = [T('全能探索・跨材料玩家', 'All-material explorer'), T('木板、壓克力，刻印、切割都試過，共 ' + combos + ' 種組合。什麼材料都難不倒你。', 'Wood and acrylic, engraving and cutting: ' + combos + ' combinations tried.')];
+    else if(ks.length >= 3) R = [T('筆記達人・紀錄家', 'Note keeper'), T('寫下了 ' + ks.length + ' 組參數結論。好的紀錄，就是你的參數字典。', ks.length + ' parameter conclusions written down. Good notes become your own parameter dictionary.')];
+    else if(tasks && errs === 0) R = [T('細心謹慎・安全守門員', 'Careful operator'), T('單元四操作順序一次都沒出錯。流程記得牢，機器最放心。', 'Not a single workflow slip in Unit 4. A machine is safest in steady hands.')];
+    else R = [T('一步一腳印・踏實工匠', 'Steady maker'), T('四個單元一步步走完。上真機時帶著參數筆記，就是最好的起點。', 'All four units, step by step. Bring your parameter notes to the real machine.')];
+        var STAT = [[T('試切', 'Test cuts'), log.length, T('次', '')], [T('切對', 'Just right'), okN, T('次', ''), 1], [T('切對率', 'Hit rate'), rate, '%'], [T('試過組合', 'Combos'), combos, T('種', '')],
+      [T('寫下結論', 'Notes'), ks.length, T('組', '')], [T('完成工單', 'Jobs done'), tasks, T('張', '')], [T('合格用板', 'Passed on'), best ? T('第 ' + best, '#' + best) : '–', best ? T('片', 'sheet') : ''], [T('操作提醒', 'Workflow slips'), errs, T('次', '')]];
+    c.innerHTML =
+      '<div class="kend-top"><svg class="kend-m" viewBox="-14 -6 198 212" aria-hidden="true"><g class="mascot-art" style="filter:url(#roughen2)"><use href="#kMascot"/></g></svg>' +
+      '<div class="kend-tt"><span class="mono kend-no">LASER CUTTER GUIDE · ALL CLEAR</span><b>' + T('恭喜破關！', 'All clear!') + '</b>' +
+      '<div class="kend-bub"><span class="kend-badge"></span><p class="kend-say"></p></div></div></div>' +
+      '<div class="kend-stamps">' + [['01', T('上機前準備', 'Before the machine')], ['02', T('讀懂檔案', 'Files')], ['03', T('找對參數', 'Parameters')], ['04', T('做出作品', 'Your piece')]].map(function(u, j){ return '<div class="kend-st" style="--d:' + (0.25 + j * 0.18) + 's"><span class="kend-st-c">✓</span><span class="mono">UNIT ' + u[0] + '</span><b>' + u[1] + '</b></div>'; }).join('') + '</div>' +
+      '<div class="kend-l kend-rl">' + T('我的紀錄', 'My record') + '</div><div class="kend-stats">' + STAT.map(function(x){ return '<div' + (x[3] ? ' class="kend-ok"' : '') + '><span>' + x[0] + '</span><b>' + x[1] + '</b><i>' + x[2] + '</i></div>'; }).join('') + '</div>' +
+      '<div class="kend-row"><div class="kend-box kend-work"><div class="kend-l">' + T('單元四作品', 'Your Unit 4 piece') + '</div><div class="kend-pol"></div></div>' +
+      '<div class="kend-box kend-note"><div class="kend-l">' + T('我的參數筆記', 'My parameter notes') + '</div><ul></ul></div></div>' +
+      '<div class="kend-tip">' + T('上真機時，把這些數字當起點，一次只改一個變因。', 'On a real machine, start from these numbers and change one thing at a time.') + '</div>' +
+      '<div class="kend-btns"><button type="button" class="kend-sec" data-go="unit-3">' + T('回實驗室再試', 'Back to the lab') + '</button><button type="button" class="kend-sec" data-go="unit-4">' + T('再接一張工單', 'Take another job') + '</button><button type="button" class="kend-go" data-go="home">' + T('完成，回封面', 'Done — back to cover') + '</button></div>';
+    c.querySelector('.kend-badge').textContent = R[0]; c.querySelector('.kend-say').textContent = R[1];
+    var pol = c.querySelector('.kend-pol');
+    if(ph && ph.img && /^data:image\/png;base64,/.test(ph.img)){ var im = document.createElement('img'); im.src = ph.img; im.alt = T('單元四切下來的作品', 'The piece cut in Unit 4'); pol.appendChild(im); var cap = document.createElement('div'); cap.className = 'kend-cap'; cap.textContent = ph.name || ''; pol.appendChild(cap); }
+    else { var e0 = document.createElement('div'); e0.className = 'kend-cap'; e0.textContent = T('這次沒有切下來的作品照片', 'No photo of a finished piece this time'); pol.appendChild(e0); }
+    var ul = c.querySelector('.kend-note ul');
+    if(ks.length){ ks.forEach(function(k){ var li = document.createElement('li'); var a = document.createElement('span'); a.textContent = NM[k][en ? 1 : 0]; var b = document.createElement('b'); b.textContent = n[k].s + ' mm/s · ' + n[k].a + '–' + n[k].b + '%'; li.appendChild(a); li.appendChild(b); ul.appendChild(li); }); }
+    else { var li0 = document.createElement('li'); li0.className = 'kend-empty'; li0.textContent = T('還沒有寫結論；回單元三的實驗室可以補寫。', 'No conclusions yet; add them in the Unit 3 lab.'); ul.appendChild(li0); }
+    c.querySelectorAll('[data-go]').forEach(function(bt){ bt.addEventListener('click', function(){ var g = bt.getAttribute('data-go'); ov.remove(); location.hash = g === 'home' ? '#/' : ('#/' + g); }); });
     document.body.appendChild(ov);
   };
   function wbLab(){ try{ return JSON.parse(localStorage.getItem('kerf_wb_lab') || 'null') || {}; }catch(e){ return {}; } }
@@ -9868,22 +9895,55 @@ html[data-lang="en"] .rail-st.is-free .rail-st-name::before{content:"Free zone";
 </style>
 <style>
 /* 12/2 紅箭頭：下一步點這裡 */
-.kend{position:fixed;inset:0;z-index:9500;background:rgba(15,14,12,.62);display:grid;place-items:center;padding:16px;overflow:auto;font-family:"Noto Sans TC",system-ui,sans-serif}
-.kend-c{width:min(680px,100%);background:#FFFDF6;border:3px solid #1F1D1A;border-radius:18px;box-shadow:8px 8px 0 #1F1D1A;padding:22px;display:flex;flex-direction:column;gap:16px;color:#1F1D1A}
-.kend-h{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
-.kend-ic{font-size:2.4rem;line-height:1}
-.kend-h b{font-size:1.6rem;font-weight:900;background:linear-gradient(transparent 58%,#F7D84A 58%);padding:0 6px}
-.kend-h span:last-child{font-weight:700;color:#6E675B;font-size:.95rem;line-height:1.5}
-.kend-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media (max-width:560px){.kend-row{grid-template-columns:1fr}}
-.kend-box{border:2.5px solid #1F1D1A;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#FFFDF6}
+.kend{position:fixed;inset:0;z-index:9500;background:rgba(15,14,12,.62);display:grid;place-items:center;padding:18px;overflow:auto;font-family:"Noto Sans TC",system-ui,sans-serif}
+.kend-conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.kend-conf i{position:absolute;top:-14px;width:9px;height:14px;border:1.5px solid #1F1D1A;animation:kendFall linear forwards}
+@keyframes kendFall{to{top:105%;transform:rotate(540deg) translateX(40px)}}
+.kend-c{position:relative;z-index:2;width:min(900px,100%);background:#FFFDF6;border:3px solid #1F1D1A;border-radius:20px;box-shadow:10px 10px 0 #1F1D1A;padding:22px 26px 20px;display:flex;flex-direction:column;gap:14px;color:#1F1D1A;animation:kendPop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes kendPop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+.kend-top{display:flex;align-items:center;gap:18px}
+.kend-m{width:100px;height:118px;flex:none;overflow:visible;transform-origin:50% 100%;animation:mascotBob 3.2s ease-in-out infinite}
+.kend-tt{display:flex;flex-direction:column;gap:6px}
+.kend-no{font-size:.72rem;font-weight:800;color:#6E675B;letter-spacing:.12em}
+.kend-tt b{font-size:1.8rem;font-weight:900;line-height:1.15;background:linear-gradient(transparent 60%,#F7D84A 60%);padding:0 6px;align-self:flex-start}
+.kend-tt{flex:1}
+.kend-bub{position:relative;border:2.5px solid #1F1D1A;border-radius:14px;background:#fff;padding:9px 14px;display:flex;flex-direction:column;gap:5px}
+.kend-bub::before{content:"";position:absolute;left:-12px;top:18px;border:6px solid transparent;border-right:7px solid #1F1D1A}
+.kend-badge{align-self:flex-start;background:#1F1D1A;color:#F7D84A;font-weight:900;font-size:.88rem;padding:3px 10px;border-radius:999px}
+.kend-say{margin:0;font-weight:700;color:#3d3832;font-size:.95rem;line-height:1.55}
+.kend-stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kend-st{border:2.5px dashed #1F1D1A;border-radius:12px;padding:6px 8px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;text-align:center;background:#FFF8DC;opacity:0;animation:kendStamp .35s cubic-bezier(.2,1.6,.4,1) var(--d) forwards}
+@keyframes kendStamp{from{opacity:0;transform:scale(1.6) rotate(-12deg)}to{opacity:1;transform:rotate(-3deg)}}
+.kend-st:nth-child(even){animation-name:kendStamp2}
+@keyframes kendStamp2{from{opacity:0;transform:scale(1.6) rotate(12deg)}to{opacity:1;transform:rotate(2deg)}}
+.kend-st-c{width:24px;height:24px;font-size:.85rem!important;border-radius:50%;background:#D2392B;color:#fff;display:grid;place-items:center;font-weight:900;font-size:1.1rem;border:2px solid #1F1D1A}
+.kend-st .mono{font-size:.66rem;font-weight:800;color:#6E675B;letter-spacing:.08em}
+.kend-st b{font-size:.92rem;font-weight:900}
+.kend-rl{margin:0 0 -8px 2px}
+.kend-stats{display:grid;grid-template-columns:repeat(4,1fr);border:2.5px solid #1F1D1A;border-radius:14px;overflow:hidden}
+.kend-stats>div{display:flex;align-items:baseline;justify-content:center;gap:5px;padding:7px 4px;border-right:2px solid #1F1D1A;border-bottom:2px solid #1F1D1A}
+.kend-stats>div:nth-child(4n){border-right:0}
+.kend-stats>div:nth-child(n+5){border-bottom:0}
+.kend-stats span{font-weight:800;color:#6E675B;font-size:.82rem}
+.kend-stats b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:1.45rem;font-weight:800;line-height:1}
+.kend-stats i{font-style:normal;font-weight:700;color:#6E675B;font-size:.85rem}
+.kend-stats .kend-ok{background:#F7D84A33}
+.kend-row{display:grid;grid-template-columns:1fr 1.15fr;gap:16px}
+@media (max-width:640px){.kend-stats{grid-template-columns:repeat(2,1fr)}.kend-stats>div{border-right:2px solid #1F1D1A!important;border-bottom:2px solid #1F1D1A!important}.kend-row,.kend-stamps{grid-template-columns:1fr 1fr}.kend-row{grid-template-columns:1fr}.kend-top{flex-direction:column;text-align:center}.kend-tt b{align-self:center}.kend-m{width:84px;height:100px}}
+.kend-box{border:2.5px solid #1F1D1A;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:#FFFDF6}
 .kend-l{font-size:.8rem;font-weight:900;color:#6E675B;letter-spacing:.04em}
-.kend-box img{max-width:100%;max-height:190px;align-self:center;filter:drop-shadow(4px 5px 0 rgba(0,0,0,.3))}
-.kend-box ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:.88rem}
-.kend-box li{display:flex;justify-content:space-between;gap:8px}
-.kend-box li b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.84rem}
+.kend-pol{align-self:center;background:#fff;border:2px solid #1F1D1A;padding:10px 10px 8px;transform:rotate(-2.5deg);box-shadow:5px 5px 0 rgba(31,29,26,.25);display:flex;flex-direction:column;gap:6px;align-items:center;min-width:70%}
+.kend-pol img{max-width:100%;max-height:105px}
+.kend-note{background:repeating-linear-gradient(#FFFDF6 0 33px,#E7DFC9 33px 34px)}
+.kend-note ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.kend-note li{display:flex;justify-content:space-between;gap:8px;height:34px;align-items:center;font-size:.9rem;font-weight:700}
+.kend-note li b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86rem}
+.kend-note li.kend-empty{height:auto;color:#6E675B;line-height:1.6;font-weight:700}
 .kend-cap{font-size:.82rem;font-weight:700;color:#6E675B;line-height:1.5;text-align:center}
-.kend-go{align-self:center;font:inherit;font-weight:900;font-size:1.05rem;padding:12px 34px;border:3px solid #1F1D1A;border-radius:14px;background:#F7D84A;box-shadow:3px 3px 0 #1F1D1A;cursor:pointer;color:#1F1D1A}
+.kend-tip{align-self:center;font-weight:800;font-size:.95rem;border:2px solid #1F1D1A;border-radius:999px;padding:7px 18px;background:#fff}
+.kend-btns{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.kend-sec{font:inherit;font-weight:800;font-size:.95rem;padding:11px 20px;border:2.5px solid #1F1D1A;border-radius:14px;background:#fff;cursor:pointer;color:#1F1D1A;box-shadow:3px 3px 0 #1F1D1A}
+.kend-go{font:inherit;font-weight:900;font-size:1.05rem;padding:12px 30px;border:3px solid #1F1D1A;border-radius:14px;background:#F7D84A;box-shadow:3px 3px 0 #1F1D1A;cursor:pointer;color:#1F1D1A}
 .kn-arrow{position:fixed;left:0;top:0;z-index:9300;display:flex;align-items:center;gap:2px;pointer-events:none;font-family:"Noto Sans TC",system-ui,sans-serif;}
 .kn-arrow[hidden]{display:none;}
 .kn-arrow.kn-T{flex-direction:column;}

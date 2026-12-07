@@ -424,7 +424,8 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
   function screen(t, err){ $('screen').textContent = t; $('screen').classList.toggle('err', !!err); if(!err && LAB) fbk(''); }
   function fbk(t){ var f = $('fbk'); f.textContent = t || ''; f.hidden = !t; }
   // 單元三做錯會直接說哪裡錯；單元四只記錄、不提醒
-  function err(code, zh){ screen(code, true); if(LAB){ fbk(zh); if(H() && H().say) H().say(zh); } }
+  function wbStats(f){ try{ var o = JSON.parse(localStorage.getItem('kerf_wb_stats') || '{}') || {}; f(o); localStorage.setItem('kerf_wb_stats', JSON.stringify(o)); }catch(e){} }
+  function err(code, zh){ screen(code, true); if(LAB){ fbk(zh); if(H() && H().say) H().say(zh); } else wbStats(function(o){ o.errs = (o.errs || 0) + 1; }); }
 
   /* ---- 任務卡 ---- */
   function renderTasks(){
@@ -650,6 +651,8 @@ if(/[?&]embed=1/.test(location.search)){ document.body.classList.add('embed'); d
   function end(){
     var a = attempts[attempts.length - 1], items = a ? evaluate(a) : [], pass = items.length && items.every(function(x){ return x[0]; });
     if(pass){ doneTasks[task.no] = 1; try{ localStorage.setItem('kerf_wbtask', JSON.stringify(doneTasks)); }catch(e){} }
+    /* 12/7 破關結算：記下每張工單用了幾片板材、是否合格 */
+    wbStats(function(o){ o.sheets = o.sheets || {}; o.pass = o.pass || {}; o.sheets[task.no] = attempts.length; if(pass) o.pass[task.no] = 1; });
     try{ parent.postMessage({ kerfWb:'mission', n:Object.keys(doneTasks).length, report:true }, '*'); localStorage.setItem('kerf_wb_report', '1'); }catch(e){}
     /* 12/3 破關結算畫面要用：記下最後一件作品的照片和任務名稱 */
     try{ if(a && a.photo && a.out) localStorage.setItem('kerf_wb_photo', JSON.stringify({ img:a.photo, name:task.no + ' ' + task.name, pass:!!pass })); }catch(e){}
